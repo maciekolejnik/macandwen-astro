@@ -16,8 +16,19 @@
 			"migrations_dir": "migrations"
 		}
 	],
+	"r2_buckets": [
+		{
+			"binding": "MEDIA",
+			"bucket_name": "macandwen"
+		}
+	],
 	"vars": {
-		"BETTER_AUTH_URL": "https://macandwen.com"
+		"BETTER_AUTH_URL": "https://macandwen.com",
+		// Where the bucket above is served from. Uploads are stored by key and
+		// rendered through this, so it is what ends up in `entry_photo.url`.
+		// Unset locally, where the bucket is a Miniflare simulation nothing is
+		// serving — see `src/lib/media.ts`.
+		"MEDIA_BASE_URL": "https://media.macandwen.com"
 	},
 	"observability": {
 		"enabled": true

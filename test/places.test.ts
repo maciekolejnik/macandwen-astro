@@ -327,6 +327,42 @@ describe('places: editing', () => {
     expect(place?.photos).toHaveLength(3);
   });
 
+  it('allows a route more photos than a place', async () => {
+    const owner = await signedInUser();
+    const photos = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        url: `https://example.com/${index}.jpg`,
+      }));
+
+    // Twenty pictures of a lake is already more than anyone scrolls.
+    await expect(
+      create(owner, aPlace({ photos: photos(21) })),
+    ).rejects.toThrow(PlacesValidationError);
+
+    // On a route the pictures are the description — the col, the crux, the
+    // hut — so there is room for the sequence.
+    const walk = await create(
+      owner,
+      aPlace({ location: null, activity: { typeId: HIKE }, photos: photos(50) }),
+    );
+    expect((await getById(walk.id, owner))?.photos).toHaveLength(50);
+
+    await expect(
+      create(
+        owner,
+        aPlace({ location: null, activity: { typeId: HIKE }, photos: photos(51) }),
+      ),
+    ).rejects.toThrow(PlacesValidationError);
+
+    // A hybrid takes the larger of the two: it is an outing with a place in
+    // it, and the stricter half should not win.
+    const both = await create(
+      owner,
+      aPlace({ activity: { typeId: HIKE }, photos: photos(50) }),
+    );
+    expect((await getById(both.id, owner))?.kind).toBe('both');
+  });
+
   it('rejects a photo link that is not http', async () => {
     const owner = await signedInUser();
 

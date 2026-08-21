@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:workers';
 import { getAuth } from '../src/lib/auth';
+import { UPLOAD_PREFIX } from '../src/lib/media';
 import { BASE_URL, readUser, signedInUser } from './helpers';
 
 function request(path: string, init: RequestInit = {}) {
@@ -30,6 +31,25 @@ async function countRows(table: 'session' | 'account', userId: string) {
 }
 
 describe('account deletion', () => {
+  it('empties the bucket of their photos, which nothing cascades to', async () => {
+    const user = await signedInUser();
+    const key = `${UPLOAD_PREFIX}${user.id}/${crypto.randomUUID()}.webp`;
+    await env.MEDIA.put(key, new Uint8Array(64));
+    await env.DB.prepare(
+      `INSERT INTO upload (key, user_id, bytes, content_type, created_at)
+       VALUES (?, ?, 64, 'image/webp', ?)`,
+    )
+      .bind(key, user.id, Date.now())
+      .run();
+
+    const response = await deleteAccount(user);
+    expect(response.ok).toBe(true);
+
+    // The row would have gone by cascade either way; the object is the part
+    // that needed asking, and the row is the only record of which one it was.
+    expect(await env.MEDIA.get(key)).toBeNull();
+  });
+
   it('erases the user and everything linked to them', async () => {
     const user = await signedInUser();
     await env.DB.prepare(

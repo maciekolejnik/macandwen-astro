@@ -421,11 +421,13 @@ id, entry_id → entry.id (cascade), url, caption, position,
 width, height, created_at
 ```
 
-Rows, ordered by `position`, matching `packing_list_item`. URLs only — no
-uploads and no image pipeline. The site's own pictures already live in the
-`macandwen` R2 bucket and are served from `media.macandwen.com`, so a URL
-column is enough to point at them; an upload flow can be added later without
-the schema changing.
+Rows, ordered by `position`, matching `packing_list_item`. A URL is the whole
+model, and stayed the whole model when uploads arrived: the site's pictures live
+in the `macandwen` R2 bucket behind `media.macandwen.com`, so an uploaded photo
+and a pasted link are the same column and nothing downstream can tell them
+apart. Uploading fills this in — see `photo-uploads.md`, including the caps of
+twenty photos on a place and fifty on something to do, and what deletes the
+object when the row goes.
 
 **Position 0 is the entry's default picture**, and carries real weight: it is
 the card image on the list, the first frame of the carousel and the share
@@ -903,35 +905,6 @@ crag's page on 8a.nu — references rather than actions, so they render as a lis
 of further reading and stay separate from the maps button. `entry_url`
 (`entry_id`, `url`, `label`, `position`) is the whole of it, and nothing
 existing changes.
-
-**Uploading photos.** Today a photo is a URL somebody pastes, which is fine for
-pictures already on `media.macandwen.com` and useless for one that is still on
-a phone. Its own feature, and worth writing up separately, but the shape is
-clear enough to record:
-
-- The `macandwen` R2 bucket is already public on `media.macandwen.com`, so an
-  upload writes `images/places/<entry>/<uuid>.webp` and hands back a URL. **The
-  schema does not change** — `entry_photo.url` holds it either way, which is why
-  this can land after the editor rather than before it. Upload swaps the input
-  control, not the model.
-- `POST /api/uploads` with an `r2_buckets` binding: session required, a content
-  type allowlist, a size cap and a random key. Roughly the size of one of the
-  packing list routes.
-- **Resize in the browser, not the Worker.** `sharp` is native and does not run
-  on Workers, and Cloudflare Images is a paid product for a problem this size. A
-  `<canvas>` resize to about 2000 px and `toBlob(…, 'image/webp', 0.82)` turns a
-  5 MB phone photo into roughly 300 KB before it leaves the device: faster
-  upload, less stored, no dependency, and the same format as everything already
-  in the bucket. HEIC is the exception — Safari decodes it, desktop Chrome does
-  not — so those either fall back to uploading the original or ask the phone to
-  shoot JPEG.
-- **Dimensions come free.** `entry_photo.width`/`height` are already measured
-  in the editor from the pasted URL; an upload knows them from the file it just
-  resized, so it fills the same two columns without loading anything twice.
-- **The real work is orphans.** `entry_photo` rows cascade when an entry is
-  deleted; R2 objects do not. Removing a photo has to remove the object, and
-  whether that happens inline or as a sweep is the decision that feature exists
-  to make.
 
 **Scale.** Everything here loads every entry the visitor may see, which is
 comfortable in the hundreds. Past that the list paginates, the filters move into

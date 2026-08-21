@@ -10,7 +10,40 @@ export const ACCESS_MAX_LENGTH = 500;
 export const NOTE_MAX_LENGTH = 500;
 export const CAPTION_MAX_LENGTH = 200;
 export const URL_MAX_LENGTH = 2000;
-export const MAX_PHOTOS = 20;
+/**
+ * How many photos an entry may carry, by what it is.
+ *
+ * A place is a place: twenty pictures of a lake is already more than anyone
+ * scrolls. A route is a sequence, and the pictures *are* the description —
+ * the col, the crux, the hut at the end — so an activity gets more room. A
+ * hybrid is both, and takes the larger of the two rather than the stricter:
+ * "swimming in Lake Banyoles" is an outing with a walk in it, and refusing its
+ * photos because it is also a place would be the wrong half winning.
+ *
+ * These are anti-abuse limits as much as editorial ones. Every entry belongs
+ * to someone, and every photo costs storage the site pays for, so the ceiling
+ * is stated rather than left to good manners.
+ */
+export const MAX_PHOTOS_LOCATION = 20;
+export const MAX_PHOTOS_ACTIVITY = 50;
+
+export function maxPhotosFor(kind: Kind): number {
+  return kind === 'location' ? MAX_PHOTOS_LOCATION : MAX_PHOTOS_ACTIVITY;
+}
+
+/** The most any one person may keep in the bucket, across every entry they
+ * have. Generous at the size the resize produces — roughly 300 KB a photo, so
+ * several hundred of them — and low enough that one account cannot quietly
+ * become the site's hosting bill. */
+export const MAX_UPLOAD_BYTES_PER_USER = 100 * 1024 * 1024;
+
+/** How that reads in a message, since bytes mean nothing to a person. */
+export function formatBytes(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${Math.round(bytes / (1024 * 1024))} MB`;
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+
+  return `${bytes} bytes`;
+}
 
 /**
  * A sanity ceiling on a measured photo, not a limit on what may be uploaded:

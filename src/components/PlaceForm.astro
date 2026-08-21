@@ -11,7 +11,10 @@ import {
   DURATION_BUCKETS,
   DURATION_LABELS,
   EXTENTS,
-  MAX_PHOTOS,
+  MAX_PHOTOS_ACTIVITY,
+  MAX_PHOTOS_LOCATION,
+  MAX_UPLOAD_BYTES_PER_USER,
+  formatBytes,
   NAME_MAX_LENGTH,
   RATINGS,
   RATING_LABELS,
@@ -427,7 +430,11 @@ const hint = 'mt-1 text-xs text-stone-500';
     </button>
 
     <p class={hint}>
-      The first one is the picture on the list. Up to {MAX_PHOTOS}.
+      The first one is the picture on the list. Up to {MAX_PHOTOS_LOCATION} on a
+      place and {MAX_PHOTOS_ACTIVITY} on something to do, within
+      {formatBytes(MAX_UPLOAD_BYTES_PER_USER)} of uploads across everything you
+      add. Upload a photo and it is resized on your device before it is sent;
+      paste a link and it is used as it is.
     </p>
   </fieldset>
 
@@ -476,9 +483,26 @@ const hint = 'mt-1 text-xs text-stone-500';
 </form>
 
 <script>
-  import { MAX_PHOTOS } from '../lib/places-constants';
+  import { maxPhotosFor, type Kind } from '../lib/places-constants';
 
   type Size = { width: number; height: number };
+
+  /**
+   * How big an uploaded photo is kept. A phone shoots 4000 px wide and the
+   * widest this is ever drawn is a full-width hero on a large screen, so
+   * anything beyond this is bytes nobody sees. Resizing happens on the device:
+   * `sharp` is native and does not run on Workers, Cloudflare Images is a paid
+   * product for a problem this size, and a canvas turns a 5 MB photo into
+   * roughly 300 KB before it leaves the phone — a faster upload as well as a
+   * smaller object.
+   */
+  const MAX_UPLOAD_EDGE = 2000;
+
+  /** WebP because everything already in the bucket is WebP, and because the
+   * quality difference against JPEG at this size is invisible while the file
+   * is a third smaller. */
+  const UPLOAD_TYPE = 'image/webp';
+  const UPLOAD_QUALITY = 0.82;
 
   /** Long enough for a large photo on a phone connection, short enough that a
    * dead host does not hold the save hostage. */
@@ -590,6 +614,19 @@ const hint = 'mt-1 text-xs text-stone-500';
 
     const photoRows = () => [...rows.querySelectorAll<HTMLLIElement>('[data-photo-row]')];
 
+    /** What this entry is, which is a consequence of the two checkboxes rather
+     * than a thing anyone picks — the same rule the server applies. */
+    const currentKind = (): Kind =>
+      isLocation.checked && isActivity.checked
+        ? 'both'
+        : isActivity.checked
+          ? 'activity'
+          : 'location';
+
+    /** A route is allowed more photos than a place, so the ceiling moves when
+     * the checkboxes do. */
+    const photoLimit = () => maxPhotosFor(currentKind());
+
     /** The ends have nowhere to move to, and only the first photo is the one
      * that gets used as the picture — so it is worth saying which that is. */
     const paint = () => {
@@ -603,7 +640,7 @@ const hint = 'mt-1 text-xs text-stone-500';
           index === 0 ? 'Main photo' : '';
       });
 
-      addPhoto.toggleAttribute('disabled', all.length >= MAX_PHOTOS);
+      addPhoto.toggleAttribute('disabled', all.length >= photoLimit());
     };
 
     const addRow = (focus = true) => {
@@ -676,6 +713,85 @@ const hint = 'mt-1 text-xs text-stone-500';
       return pending;
     };
 
+    const preview = (row: HTMLElement, url: string) => {
+      const image = row.querySelector<HTMLImageElement>('[data-photo-preview]')!;
+      if (url) image.src = url;
+      image.hidden = !url;
+    };
+
+    const say = (row: HTMLElement, message: string) => {
+      row.querySelector<HTMLParagraphElement>('[data-photo-status]')!.textContent =
+        message;
+    };
+
+    /**
+     * Decodes the file, shrinks it to fit `MAX_UPLOAD_EDGE` and re-encodes it
+     * as WebP. Returns the blob and the size it ended up, which is also the
+     * measurement stored on the row — so an uploaded photo never has to be
+     * downloaded again to find out what shape it is.
+     *
+     * `createImageBitmap` is what refuses HEIC: Safari decodes it and desktop
+     * Chrome does not. Rather than upload something half the visitors cannot
+     * see, the failure is reported and the photo is not sent.
+     */
+    const resize = async (file: File) => {
+      const source = await createImageBitmap(file);
+      const scale = Math.min(1, MAX_UPLOAD_EDGE / Math.max(source.width, source.height));
+      const width = Math.round(source.width * scale);
+      const height = Math.round(source.height * scale);
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext('2d')!.drawImage(source, 0, 0, width, height);
+      source.close();
+
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, UPLOAD_TYPE, UPLOAD_QUALITY),
+      );
+      if (!blob) throw new Error('encode failed');
+
+      return { blob, width, height };
+    };
+
+    const upload = async (row: HTMLElement, file: File) => {
+      const button = row.querySelector<HTMLButtonElement>('[data-upload-photo]')!;
+      const field = row.querySelector<HTMLInputElement>('[data-photo-url]')!;
+
+      button.disabled = true;
+      say(row, 'Preparing…');
+
+      try {
+        const { blob, width, height } = await resize(file);
+
+        say(row, 'Uploading…');
+        const response = await fetch('/api/uploads', {
+          method: 'POST',
+          headers: { 'content-type': UPLOAD_TYPE },
+          body: blob,
+        });
+        const payload = (await response.json().catch(() => null)) as
+          | { url?: string; error?: string }
+          | null;
+
+        if (!response.ok || !payload?.url) {
+          say(row, payload?.error ?? 'That upload did not work. Try again.');
+          return;
+        }
+
+        field.value = payload.url;
+        // Already measured, on the file itself: the upload knows the shape it
+        // wrote, so saving never has to load the photo back to learn it.
+        measurements.set(payload.url, Promise.resolve({ width, height }));
+        preview(row, payload.url);
+        say(row, '');
+      } catch {
+        say(row, 'That file could not be read. JPEG, PNG or WebP work best.');
+      } finally {
+        button.disabled = false;
+      }
+    };
+
     // Measuring as the URL is typed rather than only on save, so the request
     // overlaps with the rest of the form being filled in and submitting is
     // still instant. `change` rather than `input`: a URL is not worth loading
@@ -686,6 +802,22 @@ const hint = 'mt-1 text-xs text-stone-500';
 
       const url = (field as HTMLInputElement).value.trim();
       if (url) void measure(url);
+
+      const row = field.closest<HTMLLIElement>('[data-photo-row]');
+      if (row) preview(row, url);
+    });
+
+    // Picking a file is the other half of the same listener: `change` is what
+    // a file input fires too.
+    rows.addEventListener('change', (event) => {
+      const field = event.target as HTMLInputElement;
+      if (!field.matches('[data-photo-file]')) return;
+
+      const row = field.closest<HTMLLIElement>('[data-photo-row]');
+      const file = field.files?.[0];
+      if (row && file) void upload(row, file);
+      // Cleared so choosing the same file again still fires a change.
+      field.value = '';
     });
 
     paint();
@@ -697,7 +829,9 @@ const hint = 'mt-1 text-xs text-stone-500';
       const row = (event.target as HTMLElement).closest<HTMLLIElement>('[data-photo-row]');
       if (!button || !row) return;
 
-      if (button.hasAttribute('data-remove-photo')) {
+      if (button.hasAttribute('data-upload-photo')) {
+        row.querySelector<HTMLInputElement>('[data-photo-file]')!.click();
+      } else if (button.hasAttribute('data-remove-photo')) {
         row.remove();
       } else if (button.hasAttribute('data-move-up')) {
         const previous = row.previousElementSibling;
@@ -720,6 +854,10 @@ const hint = 'mt-1 text-xs text-stone-500';
     paintSections();
     isLocation.addEventListener('change', paintSections);
     isActivity.addEventListener('change', paintSections);
+    // Ticking "something to do" raises the photo ceiling, so the Add button
+    // has to be asked again whether it is still out of room.
+    isLocation.addEventListener('change', paint);
+    isActivity.addEventListener('change', paint);
 
     /**
      * Accepts `42.1, 2.7`, `42.1 2.7` and the `42.1,2.7` that a URL gives you.
