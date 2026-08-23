@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
-import { UPLOAD_PREFIX } from '../../lib/media';
+import { READABLE_PREFIXES } from '../../lib/media';
 
 export const prerender = false;
 
@@ -14,12 +14,13 @@ export const prerender = false;
  * would succeed and then render as a broken image, which is exactly the part
  * of the flow worth being able to see.
  *
- * Scoped to `UPLOAD_PREFIX`, so it can only ever hand back what this feature
- * wrote rather than being a general reader for the whole bucket.
+ * Scoped to the prefixes this site writes or curates, so it can only ever
+ * hand back those rather than being a general reader for the whole bucket.
  */
 export const GET: APIRoute = async ({ params }) => {
   const key = params.key ?? '';
-  if (!key.startsWith(UPLOAD_PREFIX) || key.includes('..')) {
+  const readable = READABLE_PREFIXES.some((prefix) => key.startsWith(prefix));
+  if (!readable || key.includes('..')) {
     return new Response('Not found', { status: 404 });
   }
 

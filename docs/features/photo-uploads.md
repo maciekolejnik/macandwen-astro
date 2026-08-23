@@ -212,3 +212,23 @@ cap, the per-person quota), the key shape, and every deletion path — including
 the two refusals that matter: a pasted link is never deleted, and neither is an
 object another entry still points at. `test/delete-user.test.ts` covers the
 account-deletion hook, and `test/places.test.ts` the per-kind photo caps.
+
+## The About carousel
+
+`images/about/` is the one prefix in the bucket that nobody uploads to through
+the site. Whatever is sitting there — put it in with `wrangler r2 object put` —
+is what fades across the top of `/about`, in key order, so a numeric prefix
+steers the sequence and adding a photo needs no deploy.
+
+That is what costs `/about` its prerendering: the list is read at request time
+rather than baked in. A fair price for one small page, and cheaper than an
+admin screen for something touched twice a year. An empty prefix renders no
+carousel at all rather than an empty frame.
+
+`READABLE_PREFIXES` is why `/media/[...key]` serves these as well as uploads —
+again only in development, where nothing else fronts the bucket.
+
+The rotation is a cross-fade between stacked images every five seconds. It
+stops while the tab is hidden, while the pointer is over it, and while focus is
+inside it; `prefers-reduced-motion` stops the automatic part, though the dots
+still work for anyone who wants to move through by hand.

@@ -5,7 +5,14 @@ import { onRequest } from '../src/middleware';
 import { POST } from '../src/pages/api/uploads';
 import { GET as SERVE } from '../src/pages/media/[...key]';
 import { create, getById, remove, update } from '../src/lib/db/places';
-import { MAX_UPLOAD_BYTES, UPLOAD_PREFIX, keyForUrl, usedBytes } from '../src/lib/media';
+import {
+  ABOUT_PREFIX,
+  MAX_UPLOAD_BYTES,
+  UPLOAD_PREFIX,
+  aboutPhotos,
+  keyForUrl,
+  usedBytes,
+} from '../src/lib/media';
 import { MAX_UPLOAD_BYTES_PER_USER } from '../src/lib/places-constants';
 import { BASE_URL, signedInUser } from './helpers';
 
@@ -270,5 +277,30 @@ describe('GET /media/[key]', () => {
       params: { key: `${UPLOAD_PREFIX}../../secrets` },
     } as unknown as APIContext);
     expect(climbing.status).toBe(404);
+  });
+});
+
+describe('the About carousel', () => {
+  it('shows whatever is under the prefix, in key order, and copes with none', async () => {
+    // A bucket with nothing in it is the state this ships in until somebody
+    // puts photos there, so it had better not throw.
+    expect(await aboutPhotos()).toEqual([]);
+
+    await env.MEDIA.put(`${ABOUT_PREFIX}02-ridge.webp`, bytes(64));
+    await env.MEDIA.put(`${ABOUT_PREFIX}01-lake.webp`, bytes(64));
+    // Elsewhere in the bucket, and none of the carousel's business.
+    await env.MEDIA.put('images/posts/bruges/canal.webp', bytes(64));
+
+    expect(await aboutPhotos()).toEqual([
+      `${BASE_URL}/media/${ABOUT_PREFIX}01-lake.webp`,
+      `${BASE_URL}/media/${ABOUT_PREFIX}02-ridge.webp`,
+    ]);
+
+    // The same objects are readable in development, where nothing else is
+    // serving the bucket.
+    const served = await SERVE({
+      params: { key: `${ABOUT_PREFIX}01-lake.webp` },
+    } as unknown as APIContext);
+    expect(served.status).toBe(200);
   });
 });

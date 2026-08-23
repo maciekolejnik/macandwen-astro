@@ -1,5 +1,10 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import AboutCarousel from '../components/AboutCarousel.astro';
+
+// Dynamic only because the carousel asks R2 what is in `images/about/` — see
+// AboutCarousel.astro for why that beats a hardcoded list.
+export const prerender = false;
 
 const contact = 'macnwen@gmail.com';
 const repository = 'https://github.com/maciekolejnik/macandwen-astro';
@@ -10,6 +15,8 @@ const repository = 'https://github.com/maciekolejnik/macandwen-astro';
   description="What this site is, who built it, and how to ask for something to be added."
 >
   <article class="max-w-3xl mx-auto px-4 py-16">
+    <AboutCarousel />
+
     <h1 class="text-4xl font-bold text-stone-900 mb-10">About this site</h1>
 
     <div class="prose prose-stone max-w-none

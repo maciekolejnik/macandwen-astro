@@ -16,6 +16,36 @@ import { MAX_UPLOAD_BYTES_PER_USER } from './places-constants';
 export const UPLOAD_PREFIX = 'images/places/';
 
 /**
+ * Pictures of us, shown across the top of the About page. Curated rather than
+ * uploaded: whatever is sitting under this prefix is what appears, in key
+ * order, so changing the carousel is a matter of putting files in the bucket
+ * and nothing else — no migration, no deploy, no admin screen for a thing that
+ * gets touched twice a year.
+ */
+export const ABOUT_PREFIX = 'images/about/';
+
+/** Prefixes the site will hand back over HTTP. Only relevant in development,
+ * where there is no domain in front of the bucket — see `pages/media`. */
+export const READABLE_PREFIXES = [UPLOAD_PREFIX, ABOUT_PREFIX];
+
+/**
+ * Every image under `ABOUT_PREFIX`, oldest key first.
+ *
+ * R2 lists in lexicographic order and hands back at most a thousand keys, both
+ * of which are fine here: a handful of photos named however we felt like it,
+ * and a stable order that a numeric prefix can steer if we ever care which
+ * comes first. A folder that does not exist lists as empty rather than
+ * failing, which is exactly the behaviour the carousel wants.
+ */
+export async function aboutPhotos(): Promise<string[]> {
+  const listed = await bucket().list({ prefix: ABOUT_PREFIX });
+
+  return listed.objects
+    .filter((object) => object.size > 0)
+    .map((object) => publicUrl(object.key));
+}
+
+/**
  * What a browser may send. Narrower than "any image" on purpose: these are the
  * formats every target browser can both decode and display, so an object in
  * the bucket is always one that renders. HEIC is the notable exclusion —
