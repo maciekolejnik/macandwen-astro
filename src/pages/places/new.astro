@@ -1,12 +1,14 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import PlaceForm from '../../components/PlaceForm.astro';
+import { indexHref } from '../../lib/places-view';
 import { isAdmin } from '../../lib/db/places';
 
 // Reads the session, so it cannot be prerendered.
 export const prerender = false;
 
 const user = Astro.locals.user;
+const backHref = indexHref(Astro.cookies);
 
 if (!user) {
   return Astro.redirect('/login?redirectTo=/places/new');
@@ -15,7 +17,7 @@ if (!user) {
 
 <Layout title="Add a place" description="Add a place or something to do.">
   <div class="mx-auto max-w-2xl px-4 py-12">
-    <a href="/places" class="text-sm text-stone-500 transition-colors hover:text-emerald-700">
+    <a href={backHref} class="text-sm text-stone-500 transition-colors hover:text-emerald-700">
       &larr; Places &amp; activities
     </a>
 

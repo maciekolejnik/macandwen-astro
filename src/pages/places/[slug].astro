@@ -10,6 +10,7 @@ import {
   extentNote,
   factsFor,
   formatCoordinates,
+  indexHref,
   typeBadges,
 } from '../../lib/places-view';
 
@@ -17,6 +18,10 @@ import {
 export const prerender = false;
 
 const user = Astro.locals.user;
+
+// Back to the view they were last in, map or list, rather than to whichever
+// one happens to be the default.
+const backHref = indexHref(Astro.cookies);
 const place = await getBySlug(Astro.params.slug!, user);
 
 // `getBySlug` already answers `null` for a private entry the visitor cannot
@@ -72,7 +77,7 @@ const linkCandidates = canLink ? await listVisible(user) : [];
   >
     <div class="mx-auto max-w-2xl px-4 py-12">
       <a
-        href="/places"
+        href={backHref}
         class="text-sm text-stone-500 transition-colors hover:text-emerald-700"
       >
         &larr; All places &amp; activities
@@ -274,7 +279,7 @@ const linkCandidates = canLink ? await listVisible(user) : [];
         It may have been deleted, or it may be private.
       </p>
       <a
-        href="/places"
+        href={backHref}
         class="mt-8 inline-block rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-100"
       >
         All places &amp; activities

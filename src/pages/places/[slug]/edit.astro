@@ -1,12 +1,14 @@
 ---
 import Layout from '../../../layouts/Layout.astro';
 import PlaceForm from '../../../components/PlaceForm.astro';
+import { indexHref } from '../../../lib/places-view';
 import { getBySlug, isAdmin } from '../../../lib/db/places';
 
 // Reads the session, so it cannot be prerendered.
 export const prerender = false;
 
 const user = Astro.locals.user;
+const backHref = indexHref(Astro.cookies);
 
 if (!user) {
   return Astro.redirect(`/login?redirectTo=/places/${Astro.params.slug}/edit`);
@@ -50,7 +52,7 @@ if (!editable) {
       It may have been deleted, or it may not be yours to edit.
     </p>
     <a
-      href="/places"
+      href={backHref}
       class="mt-8 inline-block rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-100"
     >
       Places &amp; activities

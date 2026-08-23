@@ -2,12 +2,15 @@
 import Layout from '../../layouts/Layout.astro';
 import PlaceCard from '../../components/PlaceCard.astro';
 import PlacesViewToggle from '../../components/PlacesViewToggle.astro';
-import { loadIndex } from '../../lib/places-view';
+import { loadIndex, rememberView } from '../../lib/places-view';
 
 // Reads the session, so it cannot be prerendered.
 export const prerender = false;
 
 const user = Astro.locals.user;
+
+// So that leaving an entry comes back here rather than to the other view.
+rememberView(Astro.cookies, 'list');
 const { own, browse } = await loadIndex(user);
 ---
 

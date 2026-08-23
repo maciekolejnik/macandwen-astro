@@ -570,6 +570,14 @@ at if that page ever slows down.
 
 All are `prerender = false`, since all read the session.
 
+Which of the two you were last on is kept in a `places_view` cookie, so the
+back link on an entry returns you there rather than to the default. A cookie
+rather than a `?from=` on every link: the parameter would have to be threaded
+through the cards, the map's popups and every other route into a detail page,
+would ride along into anything shared from the address bar, and would still be
+missing for somebody arriving from a search result. Unset or unrecognised means
+the map. See `rememberView`/`indexHref` in `places-view.ts`.
+
 The map is the default view rather than the list: a pin on a coastline says
 where somewhere is faster than a card can, and it is what people open the page
 to look at. Both views put the toggle in the same place — below the header,

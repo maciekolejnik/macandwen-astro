@@ -4,11 +4,15 @@ import PlacesMap from '../../components/PlacesMap.astro';
 import PlacesViewToggle from '../../components/PlacesViewToggle.astro';
 import { listVisible } from '../../lib/db/places';
 import { countUnmapped } from '../../lib/places-map';
+import { rememberView } from '../../lib/places-view';
 
 // Reads the session, so it cannot be prerendered.
 export const prerender = false;
 
 const user = Astro.locals.user;
+
+// So that leaving an entry comes back here rather than to the other view.
+rememberView(Astro.cookies, 'map');
 
 // One set, not two: the list splits "yours" from "everyone's" because a page
 // of cards would otherwise show the same entry twice, and a map has no such

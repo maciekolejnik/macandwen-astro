@@ -5,10 +5,13 @@ import {
   formatCoordinates,
   formatDistance,
   formatMinutes,
+  indexHref,
   loadIndex,
+  rememberView,
   seasonLabel,
   splitSections,
   typeBadges,
+  VIEW_COOKIE,
 } from '../src/lib/places-view';
 import { seasonsToMask } from '../src/lib/places-constants';
 import { signedInUser } from './helpers';
@@ -135,5 +138,45 @@ describe('places display rules', () => {
     expect(formatDistance(14000)).toBe('14 km');
     expect(formatCoordinates(42.1178, 2.7513)).toBe('42.11780, 2.75130');
     expect(formatCoordinates(null, null)).toBeNull();
+  });
+});
+
+/**
+ * Enough of `AstroCookies` for these two functions: one reads, one writes, and
+ * neither cares about the rest of the interface.
+ */
+function fakeCookies(initial?: string) {
+  const jar = new Map<string, string>();
+  if (initial) jar.set(VIEW_COOKIE, initial);
+
+  return {
+    jar,
+    get: (name: string) => (jar.has(name) ? { value: jar.get(name)! } : undefined),
+    set: (name: string, value: string) => jar.set(name, value),
+  } as any;
+}
+
+describe('remembering which view you were in', () => {
+  it('sends you back where you came from, and to the map when it cannot tell', () => {
+    // Nothing remembered — a first visit, or someone arriving from a search
+    // result — is the default view, not an error.
+    expect(indexHref(fakeCookies())).toBe('/places');
+
+    expect(indexHref(fakeCookies('list'))).toBe('/places/list');
+    expect(indexHref(fakeCookies('map'))).toBe('/places');
+
+    // A value we did not write is not a route to send anybody to.
+    expect(indexHref(fakeCookies('/elsewhere'))).toBe('/places');
+  });
+
+  it('records the view the index page was', () => {
+    const cookies = fakeCookies();
+
+    rememberView(cookies, 'list');
+    expect(cookies.jar.get(VIEW_COOKIE)).toBe('list');
+    expect(indexHref(cookies)).toBe('/places/list');
+
+    rememberView(cookies, 'map');
+    expect(indexHref(cookies)).toBe('/places');
   });
 });

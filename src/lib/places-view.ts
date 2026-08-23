@@ -1,3 +1,4 @@
+import type { AstroCookies } from 'astro';
 import { listVisible, type PlaceSummary } from './db/places';
 import type { Viewer } from './db/places';
 import {
@@ -154,4 +155,47 @@ const EXTENT_LABELS = {
 
 export function extentNote(place: PlaceSummary): string | null {
   return EXTENT_LABELS[place.extent];
+}
+
+/** Which of the two index views someone was last looking at. */
+export type PlacesView = 'map' | 'list';
+
+export const VIEW_COOKIE = 'places_view';
+
+export const VIEW_PATHS: Record<PlacesView, string> = {
+  map: '/places',
+  list: '/places/list',
+};
+
+/**
+ * Remembers which view an index page was, so leaving an entry goes back to the
+ * one you came from rather than to the default.
+ *
+ * A cookie rather than a `?from=` on every link. The param would have to be
+ * threaded through the cards, the map's popups and every other route into a
+ * detail page, would ride along into anything shared from the address bar, and
+ * would still be missing the moment somebody arrived from a search result.
+ * This is one small string that answers the question however you got here.
+ *
+ * A year, because a preference this size is not worth asking twice, and
+ * `httpOnly` because only the server ever reads it. It records nothing about
+ * anybody: the value is either `map` or `list`.
+ */
+export function rememberView(cookies: AstroCookies, view: PlacesView): void {
+  cookies.set(VIEW_COOKIE, view, {
+    path: '/',
+    sameSite: 'lax',
+    httpOnly: true,
+    secure: import.meta.env.PROD,
+    maxAge: 60 * 60 * 24 * 365,
+  });
+}
+
+/**
+ * Where "back to the list" should point. The map is the default, so anything
+ * unset or unrecognised lands there — including a first visit, where guessing
+ * wrong costs one click and guessing at all costs nothing.
+ */
+export function indexHref(cookies: AstroCookies): string {
+  return cookies.get(VIEW_COOKIE)?.value === 'list' ? VIEW_PATHS.list : VIEW_PATHS.map;
 }
