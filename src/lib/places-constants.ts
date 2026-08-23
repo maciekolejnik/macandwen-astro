@@ -13,6 +13,16 @@ export const URL_MAX_LENGTH = 2000;
 export const MAX_PHOTOS = 20;
 
 /**
+ * Free-form extras: "cable length", "via ferrata grade", "wetsuit". Deliberately
+ * unconstrained in vocabulary — that is the point of them — but bounded in size,
+ * because they arrive from a form, are stored as JSON in one column and are
+ * rendered back out on the detail page.
+ */
+export const ATTRIBUTE_KEY_MAX_LENGTH = 40;
+export const ATTRIBUTE_VALUE_MAX_LENGTH = 200;
+export const MAX_ATTRIBUTES = 20;
+
+/**
  * A sanity ceiling on a measured photo, not a limit on what may be uploaded:
  * the numbers arrive from a browser and are written to the database, so an
  * absurd pair is treated as no measurement at all. Comfortably above any

@@ -615,6 +615,18 @@ labelled "Main photo" — the ordering is not decoration, it decides the picture
 on the list and in a shared link. Distance is typed in kilometres and stored in
 metres; the conversion happens once, in the form.
 
+Each half also gets an **"Anything else"** block: key-and-value rows writing
+straight into that half's `attributes`. It is the escape hatch the fixed fields
+need — a via ferrata has a grade, a refuge has half board, and neither is worth
+a column. Rows are free-form on purpose, but bounded: key and value are trimmed
+and length-capped, and a row missing either half is dropped rather than refused,
+since an empty row at the bottom is how you leave the editor. The location's
+extras and the activity's stay apart, matching where they are stored — so a
+hybrid's lake facts do not land in the same bag as its swim facts. Before this
+block existed the field was writable only by hand through the API, and worse:
+because `PATCH` replaces the whole entry, every save from the editor sent a
+half with no `attributes` and quietly wiped whatever was there.
+
 The type dropdown starts on **"Choose one…"** for a new entry rather than on the
 first type. Preselecting meant an untouched form quietly claimed *Lake*, and a
 confidently wrong type is worse than a missing one — it colours a pin and feeds
@@ -728,15 +740,18 @@ recorded it — so it has to be addable by somebody who cannot edit the entry at
 all. That is why its control lives on the **detail page**, offered to any signed-in
 visitor: it is not editing, and the editor is a page a non-owner cannot reach.
 
-A **link** is owner-only, so it belongs in the **editor** with the rest of the
-entry, and the read-only list on the detail page disappears entirely when
-nothing is linked. It still has its own route rather than folding into `PATCH`,
-because replace-everything semantics are wrong for an edge with two ends:
-saving this entry would silently delete a link somebody else made pointing *at*
-it. So it saves the moment you click, which the editor says out loud, since
-everything around it waits for Save. Linking is unavailable on `/places/new` for
-the plain reason that a link needs both ends to exist and one of them does not
-yet.
+A **link** is owner-only, but it lives on the **detail page** too, beside the
+read-only list, because that is the page where you can see what is already
+linked and what it sits near — deciding "park at" and "starts at" from inside a
+save-everything form was guesswork about entries you could not see. The controls
+appear only for the owner; everybody else gets the plain list, and the section
+disappears entirely when nothing is linked and there is nothing to be done. It
+still has its own route rather than folding into `PATCH`, because
+replace-everything semantics are wrong for an edge with two ends: saving this
+entry would silently delete a link somebody else made pointing *at* it. So it
+saves the moment you click, which the section says out loud, since everything
+around it waits for Save. Linking is unavailable on `/places/new` for the plain
+reason that a link needs both ends to exist and one of them does not yet.
 
 Both sub-editors reload the page on success rather than patching the DOM. That
 is heavier, but a link's label depends on which end it is read from and a date

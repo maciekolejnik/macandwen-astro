@@ -14,11 +14,14 @@ import {
 import {
   ACCESS_MAX_LENGTH,
   ALL_SEASONS,
+  ATTRIBUTE_KEY_MAX_LENGTH,
+  ATTRIBUTE_VALUE_MAX_LENGTH,
   CAPTION_MAX_LENGTH,
   DESCRIPTION_MAX_LENGTH,
   DIFFICULTIES,
   DURATION_BUCKETS,
   EXTENTS,
+  MAX_ATTRIBUTES,
   MAX_PHOTOS,
   MAX_PHOTO_DIMENSION,
   NAME_MAX_LENGTH,
@@ -479,12 +482,37 @@ export async function getBySlug(
   return summary ? detailFor(summary, viewer) : null;
 }
 
+/**
+ * Trims, drops the half-filled rows a form produces, and bounds what is left.
+ * A key with no value says nothing, and a value with no key cannot be read
+ * back, so both are dropped rather than refused — an empty row at the bottom of
+ * the editor is how you leave the editor, not a mistake worth an error.
+ */
 function serialiseAttributes(
   attributes: Record<string, string> | null | undefined,
 ): string | null {
-  return attributes && Object.keys(attributes).length > 0
-    ? JSON.stringify(attributes)
-    : null;
+  if (!attributes) return null;
+
+  const cleaned: Record<string, string> = {};
+  for (const [rawKey, rawValue] of Object.entries(attributes)) {
+    const key = rawKey.trim();
+    const value = rawValue.trim();
+    if (!key || !value) continue;
+
+    if (key.length > ATTRIBUTE_KEY_MAX_LENGTH) {
+      invalid(`A detail's name must be ${ATTRIBUTE_KEY_MAX_LENGTH} characters or fewer`);
+    }
+    if (value.length > ATTRIBUTE_VALUE_MAX_LENGTH) {
+      invalid(`A detail's value must be ${ATTRIBUTE_VALUE_MAX_LENGTH} characters or fewer`);
+    }
+
+    cleaned[key] = value;
+  }
+
+  const keys = Object.keys(cleaned);
+  if (keys.length > MAX_ATTRIBUTES) invalid(`At most ${MAX_ATTRIBUTES} extra details`);
+
+  return keys.length > 0 ? JSON.stringify(cleaned) : null;
 }
 
 function parseAttributes(raw: string | null): Record<string, string> {

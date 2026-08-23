@@ -1,6 +1,6 @@
 ---
 import Layout from '../../layouts/Layout.astro';
-import { getBySlug } from '../../lib/db/places';
+import { getBySlug, listVisible } from '../../lib/db/places';
 import Rating from '../../components/Rating.astro';
 import VisitEditor from '../../components/VisitEditor.astro';
 import LinkEditor from '../../components/LinkEditor.astro';
@@ -52,6 +52,15 @@ const mapPlaces = place
   ? [place, ...place.links.map((link) => link.other)]
   : [];
 const hasMap = mapPlaces.some(isMappable);
+
+// Linking lives here rather than in the editor: a link is made and unmade the
+// moment you click, so it cannot ride along with the entry's save-everything
+// PATCH — and this is the page where you can see what is already linked and
+// what it is near. Only the owner gets the controls; everybody else gets the
+// list. Everything the owner can see is a possible far end, and the API checks
+// the same thing again when the link is actually made.
+const canLink = Boolean(place?.isOwn);
+const linkCandidates = canLink ? await listVisible(user) : [];
 
 ---
 
@@ -227,10 +236,15 @@ const hasMap = mapPlaces.some(isMappable);
         </section>
       )}
 
-      <!-- Read-only here, and absent entirely when there is nothing linked:
-           editing links belongs in the editor with the rest of the entry. -->
-      {place.links.length > 0 && (
-        <LinkEditor placeId={place.id} links={place.links} candidates={[]} editable={false} />
+      <!-- Editable for the owner, a plain list for everybody else, and absent
+           entirely when there is nothing linked and nothing to be done. -->
+      {(place.links.length > 0 || canLink) && (
+        <LinkEditor
+          placeId={place.id}
+          links={place.links}
+          candidates={linkCandidates}
+          editable={canLink}
+        />
       )}
 
       <!-- Offered to anybody signed in: a visit is private to whoever wrote
