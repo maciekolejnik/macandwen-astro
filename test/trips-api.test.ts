@@ -12,8 +12,14 @@ import {
   DELETE as REMOVE_MEMBER,
   POST as ADD_MEMBER,
 } from '../src/pages/api/trips/[id]/members';
-import { addMember, create, getById } from '../src/lib/db/trips';
+import {
+  addMember,
+  create,
+  getById,
+  importableLists,
+} from '../src/lib/db/trips';
 import { create as createPlace } from '../src/lib/db/places';
+import { create as createList } from '../src/lib/db/packing-lists';
 import { BASE_URL, signedInUser } from './helpers';
 
 type Handler = (context: APIContext) => Promise<Response> | Response;
@@ -242,6 +248,45 @@ describe('PATCH and DELETE /api/trips/:id', () => {
 });
 
 describe('/api/trips/:id/packing', () => {
+  it('imports a list with its options answered', async () => {
+    const owner = await signedInUser();
+    const { id } = await create(owner, { title: 'Pyrenees' });
+    const listId = await createList(owner.id, {
+      title: 'Alpine day hike',
+      isPublic: false,
+      options: [{ id: 'cook', label: 'Cooking', defaultOn: false }],
+      items: [{ text: 'Boots' }, { text: 'Stove', optionIds: ['cook'] }],
+    });
+    const [list] = await importableLists(owner);
+
+    const added = await call(ADD_ITEMS, {
+      path: `/api/trips/${id}/packing`,
+      method: 'POST',
+      cookie: owner.headers.cookie,
+      params: { id },
+      body: { lists: [{ id: listId, optionIds: [list.options[0].id] }] },
+    });
+
+    expect(added.status).toBe(201);
+    const packing = added.body.packing as { text: string }[];
+    expect(packing.map((item) => item.text)).toEqual(['Boots', 'Stove']);
+  });
+
+  it('refuses an option id that is not text', async () => {
+    const owner = await signedInUser();
+    const { id } = await create(owner, { title: 'Pyrenees' });
+
+    const response = await call(ADD_ITEMS, {
+      path: `/api/trips/${id}/packing`,
+      method: 'POST',
+      cookie: owner.headers.cookie,
+      params: { id },
+      body: { lists: [{ id: 'whatever', optionIds: [7] }] },
+    });
+
+    expect(response.status).toBe(400);
+  });
+
   it('adds, ticks and removes items', async () => {
     const owner = await signedInUser();
     const { id } = await create(owner, { title: 'Pyrenees' });

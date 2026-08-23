@@ -1,12 +1,12 @@
 ---
 import type { TripDetail } from '../lib/db/trips';
-import type { PackingListSummary } from '../lib/db/packing-lists';
+import type { ImportableList } from '../lib/db/trips';
 import { ITEM_MAX_LENGTH } from '../lib/trips-constants';
 
 interface Props {
   trip: TripDetail;
   /** Lists that can still be pulled in. Empty for a read-only viewer. */
-  packingLists: PackingListSummary[];
+  packingLists: ImportableList[];
 }
 
 const { trip, packingLists } = Astro.props;
@@ -101,24 +101,50 @@ const { canEdit } = trip;
       </form>
 
       {packingLists.length > 0 && (
-        <form data-packing-import class="mt-3 flex gap-2">
-          <select
-            data-packing-list-select
-            class="flex-1 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 outline-none focus:border-emerald-500"
-          >
-            <option value="">Pull in a packing list…</option>
-            {packingLists.map((list) => (
-              <option value={list.id}>
-                {list.title} ({list.itemCount})
-              </option>
+        <form data-packing-import class="mt-3">
+          <div class="flex gap-2">
+            <select
+              data-packing-list-select
+              class="flex-1 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 outline-none focus:border-emerald-500"
+            >
+              <option value="">Pull in a packing list…</option>
+              {packingLists.map((list) => (
+                <option value={list.id}>
+                  {list.title} ({list.itemCount})
+                </option>
+              ))}
+            </select>
+            <button
+              type="submit"
+              class="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-100 disabled:opacity-60"
+            >
+              Add
+            </button>
+          </div>
+
+          {packingLists
+            .filter((list) => list.options.length > 0)
+            .map((list) => (
+              <div class="mt-2 hidden" data-packing-options={list.id}>
+                <p class="text-xs text-stone-500">
+                  Which of these apply? Anything not tagged with an option comes
+                  across regardless.
+                </p>
+                <div class="mt-1.5 flex flex-wrap gap-x-4 gap-y-1.5">
+                  {list.options.map((option) => (
+                    <label class="flex items-center gap-2 text-xs text-stone-700">
+                      <input
+                        type="checkbox"
+                        data-packing-option={option.id}
+                        checked={option.defaultOn}
+                        class="h-3.5 w-3.5 rounded border-stone-300 text-emerald-600 focus:ring-emerald-500"
+                      />
+                      {option.label}
+                    </label>
+                  ))}
+                </div>
+              </div>
             ))}
-          </select>
-          <button
-            type="submit"
-            class="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-100 disabled:opacity-60"
-          >
-            Add all
-          </button>
         </form>
       )}
     </div>
@@ -305,6 +331,19 @@ const { canEdit } = trip;
       '[data-packing-list-select]',
     ) as HTMLSelectElement | null;
 
+    const optionsFor = (listId: string) =>
+      panel.querySelector(`[data-packing-options="${listId}"]`);
+
+    // Only the chosen list's options are on show, and only while it is chosen.
+    const showOptions = () => {
+      for (const group of [...panel.querySelectorAll('[data-packing-options]')]) {
+        const listId = group.getAttribute('data-packing-options');
+        group.classList.toggle('hidden', listId !== select?.value);
+      }
+    };
+
+    select?.addEventListener('change', showOptions);
+
     importForm?.addEventListener('submit', async (event) => {
       event.preventDefault();
       const listId = select?.value;
@@ -312,10 +351,24 @@ const { canEdit } = trip;
 
       clearError();
 
+      const group = optionsFor(listId);
+      // No options means no choice to make, and sending an empty set would
+      // read as "only the untagged ones".
+      const chosen = group
+        ? {
+            id: listId,
+            optionIds: ([...group.querySelectorAll('[data-packing-option]')] as
+              HTMLInputElement[])
+              .filter((option) => option.checked)
+              .map((option) => option.dataset.packingOption!),
+          }
+        : { id: listId };
+
       try {
-        const payload = await post('POST', { listIds: [listId] });
+        const payload = await post('POST', { lists: [chosen] });
         if (payload?.packing) repaint(payload.packing);
         if (select) select.value = '';
+        showOptions();
       } catch (cause) {
         showError(cause instanceof Error ? cause.message : 'Could not add that list.');
       }

@@ -9,6 +9,7 @@ import {
   create,
   getById,
   getBySlug,
+  importableLists,
   listOwned,
   listShared,
   normaliseInput,
@@ -352,6 +353,108 @@ describe('trips: packing lists', () => {
     });
     const again = await getById(id, owner);
     expect(again!.packing).toHaveLength(4);
+  });
+
+  it('answers a list’s options when importing it', async () => {
+    const owner = await signedInUser();
+    const listId = await createList(owner.id, {
+      title: 'Alpine day hike',
+      isPublic: false,
+      options: [
+        { id: 'cook', label: 'Cooking', defaultOn: false },
+        { id: 'wild', label: 'Wild camping', defaultOn: true },
+      ],
+      items: [
+        { text: 'Boots' },
+        { text: 'Stove', optionIds: ['cook'] },
+        { text: 'Trowel', optionIds: ['wild'] },
+        { text: 'Water filter', optionIds: ['cook', 'wild'] },
+      ],
+    });
+
+    const [list] = await importableLists(owner);
+    expect(list.options.map((option) => option.label)).toEqual([
+      'Cooking',
+      'Wild camping',
+    ]);
+
+    const wild = list.options.find((option) => option.label === 'Wild camping')!;
+
+    const { id } = await create(owner, {
+      title: 'Pyrenees',
+      packing: { lists: [{ id: listId, optionIds: [wild.id] }] },
+    });
+
+    // Boots is untagged so it always comes; the water filter is tagged with
+    // both, and one of them being on is enough.
+    const trip = await getById(id, owner);
+    expect(trip!.packing.map((item) => item.text)).toEqual([
+      'Boots',
+      'Trowel',
+      'Water filter',
+    ]);
+  });
+
+  it('takes only the untagged items when no option is chosen', async () => {
+    const owner = await signedInUser();
+    const listId = await createList(owner.id, {
+      title: 'Alpine day hike',
+      isPublic: false,
+      options: [{ id: 'cook', label: 'Cooking', defaultOn: true }],
+      items: [{ text: 'Boots' }, { text: 'Stove', optionIds: ['cook'] }],
+    });
+
+    const { id } = await create(owner, {
+      title: 'Pyrenees',
+      packing: { lists: [{ id: listId, optionIds: [] }] },
+    });
+
+    const trip = await getById(id, owner);
+    expect(trip!.packing.map((item) => item.text)).toEqual(['Boots']);
+  });
+
+  it('takes everything when the list is named without a choice', async () => {
+    const owner = await signedInUser();
+    const listId = await createList(owner.id, {
+      title: 'Alpine day hike',
+      isPublic: false,
+      options: [{ id: 'cook', label: 'Cooking', defaultOn: false }],
+      items: [{ text: 'Boots' }, { text: 'Stove', optionIds: ['cook'] }],
+    });
+
+    // Both spellings mean the same thing: no filtering at all.
+    const viaLists = await create(owner, {
+      title: 'A',
+      packing: { lists: [{ id: listId }] },
+    });
+    const viaIds = await create(owner, {
+      title: 'B',
+      packing: { listIds: [listId] },
+    });
+
+    for (const { id } of [viaLists, viaIds]) {
+      const trip = await getById(id, owner);
+      expect(trip!.packing.map((item) => item.text)).toEqual(['Boots', 'Stove']);
+    }
+  });
+
+  it('answers options when pulling a list onto a trip that already exists', async () => {
+    const owner = await signedInUser();
+    const listId = await createList(owner.id, {
+      title: 'Alpine day hike',
+      isPublic: false,
+      options: [{ id: 'cook', label: 'Cooking', defaultOn: false }],
+      items: [{ text: 'Boots' }, { text: 'Stove', optionIds: ['cook'] }],
+    });
+
+    const { id } = await create(owner, { title: 'Pyrenees' });
+    const [list] = await importableLists(owner);
+
+    const packing = await addPackingItems(id, owner, {
+      lists: [{ id: listId, optionIds: [list.options[0].id] }],
+    });
+
+    expect(packing!.map((item) => item.text)).toEqual(['Boots', 'Stove']);
   });
 
   it('refuses a list the viewer cannot see', async () => {

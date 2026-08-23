@@ -86,7 +86,32 @@ export function parsePackingBody(value: unknown): TripPackingInput | string {
     }
   }
 
-  return { items, listIds };
+  // The longer spelling, which answers each list's options. Omitting
+  // `optionIds` is not the same as sending none: absent means "take
+  // everything", empty means "only the items that are always packed".
+  const lists: { id: string; optionIds?: string[] }[] = [];
+  if (value.lists !== undefined && value.lists !== null) {
+    if (!Array.isArray(value.lists)) return 'Packing lists must be a list';
+
+    for (const entry of value.lists) {
+      if (!isObject(entry)) return 'Each packing list must be an object';
+      if (typeof entry.id !== 'string') return 'Each packing list id must be text';
+
+      if (entry.optionIds === undefined || entry.optionIds === null) {
+        lists.push({ id: entry.id });
+        continue;
+      }
+
+      if (!Array.isArray(entry.optionIds)) return 'Packing options must be a list of ids';
+      for (const optionId of entry.optionIds) {
+        if (typeof optionId !== 'string') return 'Each packing option id must be text';
+      }
+
+      lists.push({ id: entry.id, optionIds: entry.optionIds as string[] });
+    }
+  }
+
+  return { items, listIds, lists };
 }
 
 export function parseTripBody(body: Record<string, unknown>): Parsed {

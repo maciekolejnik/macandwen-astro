@@ -1,7 +1,6 @@
 ---
-import type { TripDetail } from '../lib/db/trips';
+import type { ImportableList, TripDetail } from '../lib/db/trips';
 import type { PlaceSummary } from '../lib/db/places';
-import type { PackingListSummary } from '../lib/db/packing-lists';
 import TripEventRow from './TripEventRow.astro';
 import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH } from '../lib/trips-constants';
 
@@ -11,7 +10,7 @@ interface Props {
   /** Everything the editor may point a timeline entry at. */
   places: PlaceSummary[];
   /** Offered only when creating — afterwards packing is edited on the trip. */
-  packingLists?: PackingListSummary[];
+  packingLists?: ImportableList[];
 }
 
 const { trip, places, packingLists = [] } = Astro.props;
@@ -96,18 +95,42 @@ const events = trip?.events ?? [];
         <ul class="mt-3 space-y-2">
           {packingLists.map((list) => (
             <li>
-              <label class="flex items-center gap-3 rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm">
-                <input
-                  type="checkbox"
-                  data-packing-list={list.id}
-                  class="h-4 w-4 rounded border-stone-300 text-emerald-600 focus:ring-emerald-500"
-                />
-                <span class="font-medium text-stone-800">{list.title}</span>
-                <span class="text-xs text-stone-500">
-                  {list.itemCount} {list.itemCount === 1 ? 'item' : 'items'}
-                  {!list.isOwn && ` · by ${list.ownerName}`}
-                </span>
-              </label>
+              <div class="rounded-lg border border-stone-200 bg-white px-3 py-2">
+                <label class="flex items-center gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    data-packing-list={list.id}
+                    class="h-4 w-4 rounded border-stone-300 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <span class="font-medium text-stone-800">{list.title}</span>
+                  <span class="text-xs text-stone-500">
+                    {list.itemCount} {list.itemCount === 1 ? 'item' : 'items'}
+                    {!list.isOwn && ` · by ${list.ownerName}`}
+                  </span>
+                </label>
+
+                {list.options.length > 0 && (
+                  <div class="mt-2 hidden pl-7" data-packing-options={list.id}>
+                    <p class="text-xs text-stone-500">
+                      Which of these apply? Anything not tagged with an option comes
+                      across regardless.
+                    </p>
+                    <div class="mt-1.5 flex flex-wrap gap-x-4 gap-y-1.5">
+                      {list.options.map((option) => (
+                        <label class="flex items-center gap-2 text-xs text-stone-700">
+                          <input
+                            type="checkbox"
+                            data-packing-option={option.id}
+                            checked={option.defaultOn}
+                            class="h-3.5 w-3.5 rounded border-stone-300 text-emerald-600 focus:ring-emerald-500"
+                          />
+                          {option.label}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
             </li>
           ))}
         </ul>
@@ -214,6 +237,21 @@ const events = trip?.events ?? [];
   const template = document.getElementById(
     'event-row-template',
   ) as HTMLTemplateElement | null;
+
+  // A list's options only matter once the list itself is coming along, so they
+  // stay out of the way until it is ticked.
+  for (const box of [
+    ...document.querySelectorAll('[data-packing-list]'),
+  ] as HTMLInputElement[]) {
+    const panel = document.querySelector(
+      `[data-packing-options="${box.dataset.packingList}"]`,
+    );
+    if (!panel) continue;
+
+    box.addEventListener('change', () => {
+      panel.classList.toggle('hidden', !box.checked);
+    });
+  }
 
   if (form && rows && addEvent && title && start && end && save && template) {
     const tripId = form.dataset.tripId;
@@ -381,9 +419,22 @@ const events = trip?.events ?? [];
       const boxes = [
         ...document.querySelectorAll('[data-packing-list]'),
       ] as HTMLInputElement[];
-      const listIds = boxes
+      const lists = boxes
         .filter((box) => box.checked)
-        .map((box) => box.dataset.packingList!);
+        .map((box) => {
+          const id = box.dataset.packingList!;
+          const panel = document.querySelector(`[data-packing-options="${id}"]`);
+          // No options means no choice to make, and sending an empty set would
+          // read as "only the untagged ones".
+          if (!panel) return { id };
+
+          const optionIds = ([...panel.querySelectorAll('[data-packing-option]')] as
+            HTMLInputElement[])
+            .filter((option) => option.checked)
+            .map((option) => option.dataset.packingOption!);
+
+          return { id, optionIds };
+        });
 
       const items = (extras?.value ?? '')
         .split('\n')
@@ -402,7 +453,7 @@ const events = trip?.events ?? [];
             startDate: start.value || null,
             endDate: end.value || null,
             events,
-            ...(tripId ? {} : { packing: { listIds, items } }),
+            ...(tripId ? {} : { packing: { lists, items } }),
           }),
         });
 

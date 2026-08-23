@@ -90,6 +90,32 @@ pull in another. Items append after the highest existing `position`, not after
 the count, because a delete leaves a gap and reusing a position would tie the
 sort.
 
+### Options are answered at import time
+
+A packing list can carry options — "Cooking", "Wild camping" — and each item is
+tagged with none, one or several of them. The list's own rule is that an
+untagged item is always shown and a tagged one is shown when *any* of its
+options is on; the import applies exactly that rule, once, and then bakes the
+result in.
+
+It has to be once rather than ongoing, because the trip owns its copy the
+moment it is made: the items get ticked off and edited, so a toggle left live
+on the trip would have nothing coherent to switch. Answering the questions is
+part of choosing the list, which is also where the answer is actually known.
+
+Two spellings, because a caller usually has nothing to say about options:
+
+```jsonc
+{ "listIds": ["…"] }                          // everything on the list
+{ "lists": [{ "id": "…" }] }                  // the same thing
+{ "lists": [{ "id": "…", "optionIds": [] }] } // only the untagged items
+{ "lists": [{ "id": "…", "optionIds": ["…"] }] }
+```
+
+Note that an absent `optionIds` and an empty one mean different things: absent
+is "no filtering", empty is "nothing optional". The option checkboxes in the UI
+start from each option's `defaultOn`, so the common case is one click.
+
 **Packing is not part of the trip's `PATCH`.** The trip editor replaces the
 whole timeline on save, which is right for events and wrong for packing: those
 rows carry tick state, and a wholesale replace would untick a list somebody is

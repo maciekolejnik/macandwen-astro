@@ -8,6 +8,8 @@ import {
   locationDetail,
   packingList,
   packingListItem,
+  packingListItemOption,
+  packingListOption,
   trip,
   tripEvent,
   tripMember,
@@ -143,8 +145,17 @@ export type TripEventInput = {
 export type TripPackingInput = {
   /** Free-typed items, in the order they should appear. */
   items?: string[];
-  /** Packing lists to copy in. Their items are appended in list order. */
+  /**
+   * Packing lists to copy in whole. Their items are appended in list order,
+   * options ignored — the shorthand for "everything on it".
+   */
   listIds?: string[];
+  /**
+   * Lists to copy in with their options answered. An item tagged with no
+   * option always comes across; a tagged one comes only if one of its options
+   * is in `optionIds`, which is the same rule the packing list itself uses.
+   */
+  lists?: { id: string; optionIds?: string[] }[];
 };
 
 export type TripInput = {
@@ -693,6 +704,9 @@ const EVENTS_PER_INSERT = rowsPerInsert(9);
 // id, tripId, text, sourceListId, position, packed.
 const ITEMS_PER_INSERT = rowsPerInsert(6);
 
+/** Same cap, read side: an `in (...)` binds one variable per id. */
+const IDS_PER_QUERY = 90;
+
 function chunked<T>(values: T[], size: number): T[][] {
   const chunks: T[][] = [];
   for (let i = 0; i < values.length; i += size) chunks.push(values.slice(i, i + size));
@@ -756,6 +770,12 @@ async function runBatch(statements: BatchStatement[]) {
  * Templates are copied, never referenced — see `trip_packing_item`. Only lists
  * the viewer may read are copied, and one they cannot see is refused rather
  * than silently skipped, so a mistyped id is not a half-imported list.
+ *
+ * A list's options are answered at import time. `listIds` takes everything;
+ * `lists` gives an explicit set of chosen options per list, and an untagged
+ * item still comes across either way — the "always packed" rule of the list
+ * editor, applied once and then baked in, because the trip owns its copy
+ * afterwards and the toggles have nothing left to switch.
  */
 async function packingRows(
   input: TripPackingInput | undefined,
@@ -771,7 +791,20 @@ async function packingRows(
     rows.push({ text, sourceListId: null });
   }
 
-  const listIds = [...new Set(input?.listIds ?? [])].filter(Boolean);
+  // Both spellings collapse to one shape: a null choice means "no filtering",
+  // which is what a bare id has always meant.
+  const chosen = new Map<string, Set<string> | null>();
+  for (const id of input?.listIds ?? []) {
+    if (id) chosen.set(id, null);
+  }
+  for (const entry of input?.lists ?? []) {
+    if (!entry?.id) continue;
+    // A list named both ways keeps the wider of the two answers.
+    if (chosen.get(entry.id) === null && chosen.has(entry.id)) continue;
+    chosen.set(entry.id, entry.optionIds ? new Set(entry.optionIds) : null);
+  }
+
+  const listIds = [...chosen.keys()];
   if (listIds.length > 0) {
     const db = getDb();
     const lists = await db
@@ -790,14 +823,35 @@ async function packingRows(
       invalid('One of those packing lists is not available');
     }
 
-    const items = await db
-      .select({
-        listId: packingListItem.listId,
-        text: packingListItem.text,
-        position: packingListItem.position,
-      })
-      .from(packingListItem)
-      .where(inArray(packingListItem.listId, listIds));
+    const [items, taggings] = await Promise.all([
+      db
+        .select({
+          id: packingListItem.id,
+          listId: packingListItem.listId,
+          text: packingListItem.text,
+          position: packingListItem.position,
+        })
+        .from(packingListItem)
+        .where(inArray(packingListItem.listId, listIds)),
+      db
+        .select({
+          itemId: packingListItemOption.itemId,
+          optionId: packingListItemOption.optionId,
+        })
+        .from(packingListItemOption)
+        .innerJoin(
+          packingListItem,
+          eq(packingListItem.id, packingListItemOption.itemId),
+        )
+        .where(inArray(packingListItem.listId, listIds)),
+    ]);
+
+    const optionsOf = new Map<string, string[]>();
+    for (const tag of taggings) {
+      const bucket = optionsOf.get(tag.itemId);
+      if (bucket) bucket.push(tag.optionId);
+      else optionsOf.set(tag.itemId, [tag.optionId]);
+    }
 
     // Grouped rather than ordered in SQL, so the lists come out in the order
     // they were chosen instead of whatever their ids sort to.
@@ -808,11 +862,21 @@ async function packingRows(
       else byList.set(item.listId, [item]);
     }
 
-    for (const listId of listIds) {
+    for (const [listId, wanted] of chosen) {
       const bucket = (byList.get(listId) ?? []).sort(
         (left, right) => left.position - right.position,
       );
-      for (const item of bucket) rows.push({ text: item.text, sourceListId: listId });
+
+      for (const item of bucket) {
+        const tags = optionsOf.get(item.id);
+        // Untagged is unconditional; tagged needs one of its options chosen.
+        const include =
+          wanted === null ||
+          tags === undefined ||
+          tags.some((optionId) => wanted.has(optionId));
+
+        if (include) rows.push({ text: item.text, sourceListId: listId });
+      }
     }
   }
 
@@ -1079,9 +1143,16 @@ export async function removeMember(
  * ones they have saved. Both pages that offer an import ask for this, so the
  * choice is the same in the editor and on the trip itself.
  */
-export async function importableLists(
-  viewer: Viewer,
-): Promise<PackingListSummary[]> {
+/**
+ * A list offered for import, with its options so they can be answered before
+ * the copy is made. `itemCount` counts everything on the list, options aside,
+ * which is why the picker shows the options rather than a total.
+ */
+export type ImportableList = PackingListSummary & {
+  options: { id: string; label: string; defaultOn: boolean }[];
+};
+
+export async function importableLists(viewer: Viewer): Promise<ImportableList[]> {
   if (!viewer?.id) return [];
 
   const [own, favourites] = await Promise.all([
@@ -1091,6 +1162,33 @@ export async function importableLists(
 
   // A list can be both owned and favourited, and should be offered once.
   const seen = new Set(own.map((list) => list.id));
+  const lists = [...own, ...favourites.filter((list) => !seen.has(list.id))];
+  if (lists.length === 0) return [];
 
-  return [...own, ...favourites.filter((list) => !seen.has(list.id))];
+  const ids = lists.map((list) => list.id);
+  const db = getDb();
+  const batches = await Promise.all(
+    chunked(ids, IDS_PER_QUERY).map((chunk) =>
+      db
+        .select({
+          listId: packingListOption.listId,
+          id: packingListOption.id,
+          label: packingListOption.label,
+          defaultOn: packingListOption.defaultOn,
+        })
+        .from(packingListOption)
+        .where(inArray(packingListOption.listId, chunk))
+        .orderBy(asc(packingListOption.position)),
+    ),
+  );
+
+  const byList = new Map<string, ImportableList['options']>();
+  for (const row of batches.flat()) {
+    const option = { id: row.id, label: row.label, defaultOn: row.defaultOn };
+    const bucket = byList.get(row.listId);
+    if (bucket) bucket.push(option);
+    else byList.set(row.listId, [option]);
+  }
+
+  return lists.map((list) => ({ ...list, options: byList.get(list.id) ?? [] }));
 }
