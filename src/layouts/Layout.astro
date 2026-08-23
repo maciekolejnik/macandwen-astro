@@ -2,6 +2,7 @@
 import '../styles/global.css';
 import AuthNav from '../components/AuthNav.astro';
 import AuthNavLink from '../components/AuthNavLink.astro';
+import Container from '../components/Container.astro';
 
 interface Props {
   title: string;
@@ -38,7 +39,7 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
         ? 'absolute top-0 left-0'
         : 'bg-white border-b border-stone-200',
     ]}>
-      <nav class="max-w-4xl mx-auto px-4 py-4 flex items-center justify-between">
+      <Container as="nav" class="py-4 flex items-center justify-between">
         <a href="/" class:list={[
           'text-xl font-bold tracking-tight transition-colors',
           transparentHeader ? 'text-white hover:text-white/80' : 'text-stone-900 hover:text-emerald-700',
@@ -124,7 +125,7 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
             </a>
           </li>
         </ul>
-      </nav>
+      </Container>
     </header>
 
     <main class="flex-1">
@@ -132,14 +133,14 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
     </main>
 
     <footer class="bg-white border-t border-stone-200 mt-16">
-      <div class="max-w-4xl mx-auto px-4 py-8 text-center text-sm text-stone-500">
+      <Container class="py-8 text-center text-sm text-stone-500">
         <p>&copy; {new Date().getFullYear()} Mac &amp; Wen. All rights reserved.</p>
         <p class="mt-2">
           <a href="/about" class="hover:text-emerald-700 transition-colors">About</a>
           <span class="mx-2 text-stone-300">·</span>
           <a href="/privacy" class="hover:text-emerald-700 transition-colors">Privacy</a>
         </p>
-      </div>
+      </Container>
     </footer>
   </body>
 </html>
