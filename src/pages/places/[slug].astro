@@ -61,11 +61,11 @@ const [hero, ...morePhotos] = place?.photos ?? [];
 //            a panorama instead of having its ends cut off, clamped so it is
 //            never taller than most of the viewport nor so short that the
 //            name has nowhere to sit. `object-cover` crops when a clamp bites.
-// 'narrow' — portrait, so it stops at the width of the text. Full-bleed would
-//            make a tall photo into a wall that pushes the page off the
-//            screen, and cropping it into a wide band would throw away most
-//            of the subject. Here the height is capped instead and the width
-//            follows from it, so the photo is never cropped at all.
+// 'narrow' — portrait. The band is full-bleed too, but a tall photo cannot
+//            fill it without being cropped to pieces, so the photo is
+//            contained at its own shape and the space either side is filled
+//            with a blurred copy of it. A fixed height here, since a
+//            portrait's own ratio would make a header taller than the screen.
 // null     — no photo, or one stored before dimensions were recorded. Falls
 //            back to a plain heading with the picture below it. That is the
 //            safe way round: an in-flow photo just looks ordinary, whereas a
@@ -102,15 +102,43 @@ const linkCandidates = canLink ? await listVisible(user) : [];
     description={place.description ?? `${place.name} — a place worth knowing.`}
     image={place.photoUrl ?? undefined}
   >
-    {heroMode === 'wide' && hero && (
+    {heroMode && hero && (
       <div
-        class="relative max-h-[70vh] min-h-[260px] w-full overflow-hidden bg-stone-900"
-        style={`aspect-ratio: ${hero.width} / ${hero.height}`}
+        class:list={[
+          'relative w-full overflow-hidden bg-stone-900',
+          heroMode === 'wide'
+            ? 'max-h-[70vh] min-h-[260px]'
+            : 'h-[70vh] min-h-[380px]',
+        ]}
+        style={
+          heroMode === 'wide'
+            ? `aspect-ratio: ${hero.width} / ${hero.height}`
+            : undefined
+        }
       >
+        {/*
+          A portrait photo cannot fill a full-bleed band without being cropped
+          to pieces, so it is contained and the space either side is filled
+          with a blurred, darkened copy of the photo itself. Plain dark bars
+          were tried and read as a mistake; the blur reads as depth. It is the
+          same URL, so the browser has it cached already.
+        */}
+        {heroMode === 'narrow' && (
+          <img
+            src={hero.url}
+            alt=""
+            aria-hidden="true"
+            class="absolute inset-0 h-full w-full scale-110 object-cover opacity-50 blur-2xl"
+          />
+        )}
+
         <img
           src={hero.url}
           alt={hero.caption ?? place.name}
-          class="absolute inset-0 h-full w-full object-cover"
+          class:list={[
+            'absolute inset-0 h-full w-full',
+            heroMode === 'wide' ? 'object-cover' : 'object-contain',
+          ]}
         />
         {/* Dark at the top for the back link, heavier at the bottom for the name. */}
         <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/40"></div>
@@ -140,43 +168,6 @@ const linkCandidates = canLink ? await listVisible(user) : [];
     )}
 
     <Container width="detail" class="py-12">
-      {heroMode === 'narrow' && hero && (
-        <figure class="mb-6">
-          <a
-            href={backHref}
-            class="text-sm text-stone-500 transition-colors hover:text-emerald-700"
-          >
-            &larr; All places &amp; activities
-          </a>
-
-          <!--
-            `w-fit` shrinks the frame onto the photo, so the name is laid over
-            the picture and not over a band of empty space beside it. The cap
-            is on the height, and the width follows from it, which is what
-            keeps a portrait uncropped.
-          -->
-          <div class="relative mx-auto mt-4 w-fit max-w-full overflow-hidden rounded-2xl bg-stone-900">
-            <img
-              src={hero.url}
-              alt={hero.caption ?? place.name}
-              width={hero.width ?? undefined}
-              height={hero.height ?? undefined}
-              class="block max-h-[70vh] w-auto max-w-full"
-            />
-            <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-5 pt-20 pb-5">
-              <h1 class="text-2xl leading-tight font-bold text-white sm:text-3xl">
-                {place.name}
-              </h1>
-              {hero.caption && (
-                <figcaption class="mt-2 text-xs text-white/60">
-                  {hero.caption}
-                </figcaption>
-              )}
-            </div>
-          </div>
-        </figure>
-      )}
-
       {heroMode ? (
         // The name and the way back are part of the header, so all that is
         // left of this row is the owner's controls.
