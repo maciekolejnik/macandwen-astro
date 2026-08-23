@@ -74,10 +74,12 @@ const socials = [
 
         <div class="flex items-center gap-4 sm:gap-6">
           <!--
-            The inline row is hidden below `sm`, where the same links are
-            reached through the menu panel below. Sign in stays outside the
-            menu at every width: it is the one action a visitor should never
-            have to open a menu to find.
+            Sections and socials are two lists rather than one so the auth link
+            can sit between them, keeping the desktop order the site has always
+            had. Both are hidden below `sm`, where they are reached through the
+            menu panel — but the auth link stays visible at every width, since
+            signing in is the one action a visitor should never have to open a
+            menu to find.
           -->
           <ul class="hidden sm:flex items-center gap-4 sm:gap-6 text-sm font-medium">
             {sections.map(section => (
@@ -86,24 +88,6 @@ const socials = [
                   'transition-colors',
                   transparentHeader ? 'text-white/90 hover:text-white' : 'text-stone-600 hover:text-emerald-700',
                 ]}>{section.label}</a>
-              </li>
-            ))}
-            {socials.map(social => (
-              <li>
-                <a
-                  href={social.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={social.label}
-                  class:list={[
-                    'flex items-center justify-center w-8 h-8 rounded-full border transition-colors',
-                    transparentHeader
-                      ? 'border-white/70 text-white bg-white/10 hover:bg-white/20 hover:border-white'
-                      : 'border-stone-300 text-stone-500 bg-stone-100 hover:bg-stone-200 hover:border-stone-400 hover:text-stone-800',
-                  ]}
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={social.icon} />
-                </a>
               </li>
             ))}
           </ul>
@@ -126,6 +110,27 @@ const socials = [
               />
             </AuthNav>
           </div>
+
+          <ul class="hidden sm:flex items-center gap-4 sm:gap-6">
+            {socials.map(social => (
+              <li>
+                <a
+                  href={social.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={social.label}
+                  class:list={[
+                    'flex items-center justify-center w-8 h-8 rounded-full border transition-colors',
+                    transparentHeader
+                      ? 'border-white/70 text-white bg-white/10 hover:bg-white/20 hover:border-white'
+                      : 'border-stone-300 text-stone-500 bg-stone-100 hover:bg-stone-200 hover:border-stone-400 hover:text-stone-800',
+                  ]}
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={social.icon} />
+                </a>
+              </li>
+            ))}
+          </ul>
 
           <button
             type="button"
