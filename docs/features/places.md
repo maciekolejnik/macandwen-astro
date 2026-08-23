@@ -578,6 +578,14 @@ would ride along into anything shared from the address bar, and would still be
 missing for somebody arriving from a search result. Unset or unrecognised means
 the map. See `rememberView`/`indexHref` in `places-view.ts`.
 
+The same map also opens the home page, above the recent posts, as a server
+island (`HomeMap.astro`). The home page is the most cacheable thing here and
+starts with a full-bleed photo, so it stays prerendered and only the map defers
+to the Worker; the fallback is a box of the same height, so nothing below it
+jumps when the pins land. `PlacesMap` mounts late-arriving containers through a
+`MutationObserver` for exactly this reason. Nothing renders when there is
+nothing to pin.
+
 The map is the default view rather than the list: a pin on a coastline says
 where somewhere is faster than a card can, and it is what people open the page
 to look at. Both views put the toggle in the same place — below the header,
