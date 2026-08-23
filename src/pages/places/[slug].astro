@@ -134,7 +134,13 @@ const linkCandidates = canLink ? await listVisible(user) : [];
           // behind it — the page's own background is all that shows either
           // side.
           <Container width="detail">
-            <div class="relative">
+            {/*
+              Rounded, unlike the full-bleed case: a photo that stops short of
+              the window's edges is an object on the page, and square corners
+              on it read as a crop that went wrong. `overflow-hidden` takes
+              the gradient with it.
+            */}
+            <div class="relative overflow-hidden rounded-2xl">
               <img
                 src={hero.url}
                 alt={hero.caption ?? place.name}
