@@ -46,6 +46,16 @@ export function formatBytes(bytes: number): string {
 }
 
 /**
+ * Free-form extras: "cable length", "via ferrata grade", "wetsuit". Deliberately
+ * unconstrained in vocabulary — that is the point of them — but bounded in size,
+ * because they arrive from a form, are stored as JSON in one column and are
+ * rendered back out on the detail page.
+ */
+export const ATTRIBUTE_KEY_MAX_LENGTH = 40;
+export const ATTRIBUTE_VALUE_MAX_LENGTH = 200;
+export const MAX_ATTRIBUTES = 20;
+
+/**
  * A sanity ceiling on a measured photo, not a limit on what may be uploaded:
  * the numbers arrive from a browser and are written to the database, so an
  * absurd pair is treated as no measurement at all. Comfortably above any
@@ -151,7 +161,7 @@ export const RELATIONS = {
   parks_at: { label: 'Park at', inverse: 'Parking for', symmetric: false },
   passes_through: { label: 'Passes through', inverse: 'On the way of', symmetric: false },
   ends_at: { label: 'Ends at', inverse: 'Finishing point for', symmetric: false },
-  inside: { label: 'Part of', inverse: 'Contains', symmetric: false },
+  inside: { label: 'Inside', inverse: 'Contains', symmetric: false },
   near: { label: 'Near', inverse: 'Near', symmetric: true },
   related: { label: 'See also', inverse: 'See also', symmetric: true },
 } as const;

@@ -18,6 +18,8 @@ import {
   PlacesValidationError,
 } from '../src/lib/db/places';
 import {
+  ATTRIBUTE_VALUE_MAX_LENGTH,
+  MAX_ATTRIBUTES,
   bucketForMinutes,
   maskToSeasons,
   parseCoordinates,
@@ -613,6 +615,81 @@ describe('places: validation', () => {
     // not land in one bag.
     expect(place?.location?.attributes).toEqual({ parking: '5 EUR' });
     expect(place?.activity?.attributes).toEqual({ water: '18C in August' });
+  });
+
+  it('trims extras and drops the half-filled rows a form sends', async () => {
+    const owner = await signedInUser();
+    const { id } = await create(owner, {
+      name: 'Via ferrata',
+      activity: {
+        typeId: HIKE,
+        attributes: {
+          '  Grade  ': '  K3  ',
+          'Cable': '',
+          '': 'orphaned',
+        },
+      },
+    });
+
+    // An empty row at the bottom of the editor is how you leave the editor,
+    // not a mistake worth an error.
+    expect((await getById(id, owner))?.activity?.attributes).toEqual({ Grade: 'K3' });
+  });
+
+  it('stores nothing when every extra row is blank', async () => {
+    const owner = await signedInUser();
+    const { id } = await create(owner, {
+      name: 'Nothing to add',
+      location: { typeId: LAKE, attributes: { '': '' } },
+    });
+
+    expect((await getById(id, owner))?.location?.attributes).toEqual({});
+  });
+
+  it('refuses an oversized or overlong set of extras', async () => {
+    const owner = await signedInUser();
+
+    await expect(
+      create(owner, {
+        name: 'Too many',
+        location: {
+          typeId: LAKE,
+          attributes: Object.fromEntries(
+            Array.from({ length: MAX_ATTRIBUTES + 1 }, (_, index) => [
+              `key${index}`,
+              'value',
+            ]),
+          ),
+        },
+      }),
+    ).rejects.toThrow(PlacesValidationError);
+
+    await expect(
+      create(owner, {
+        name: 'Too long',
+        location: {
+          typeId: LAKE,
+          attributes: { grade: 'x'.repeat(ATTRIBUTE_VALUE_MAX_LENGTH + 1) },
+        },
+      }),
+    ).rejects.toThrow(PlacesValidationError);
+  });
+
+  it('replaces extras on update rather than merging them', async () => {
+    const owner = await signedInUser();
+    const { id } = await create(owner, {
+      name: 'Changes its mind',
+      activity: { typeId: HIKE, attributes: { grade: 'K3', gear: 'harness' } },
+    });
+
+    // A PATCH sends the whole entry, so what is on screen is what is stored:
+    // an extra removed in the editor has to actually go.
+    await update(id, owner, {
+      name: 'Changes its mind',
+      activity: { typeId: HIKE, attributes: { grade: 'K4' } },
+    });
+
+    expect((await getById(id, owner))?.activity?.attributes).toEqual({ grade: 'K4' });
   });
 
   it('survives an unreadable attributes blob', async () => {

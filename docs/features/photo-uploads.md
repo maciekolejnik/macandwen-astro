@@ -12,7 +12,7 @@ This is the other half: choose a file, and it ends up in the same `url` column.
 | The route that takes a file | `src/pages/api/uploads.ts` |
 | Serving uploads in local development | `src/pages/media/[...key].ts` |
 | Resize, upload, preview | the client script in `src/components/PlaceForm.astro` |
-| The ledger | `upload` in `src/lib/db/schema.ts`, migration `0009` |
+| The ledger | `upload` in `src/lib/db/schema.ts`, migration `0010` |
 | Limits | `src/lib/places-constants.ts` |
 
 **The model does not change.** `entry_photo.url` holds an uploaded URL exactly

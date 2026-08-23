@@ -1,6 +1,7 @@
 ---
 import type { PlaceDetail } from '../lib/db/places';
 import { listTypes } from '../lib/db/places';
+import AttributeFields from './AttributeFields.astro';
 import PhotoRow from './PhotoRow.astro';
 import PlacesMap from './PlacesMap.astro';
 import {
@@ -157,6 +158,12 @@ const hint = 'mt-1 text-xs text-stone-500';
         }
       </select>
     </label>
+
+    <AttributeFields
+      scope="location"
+      attributes={place?.location?.attributes}
+      hint="Anything about the place itself — depth, entry fee, whether the water is cold."
+    />
   </fieldset>
 
   <fieldset id="activity-section" class="mt-6 rounded-lg border border-stone-200 p-4">
@@ -257,6 +264,12 @@ const hint = 'mt-1 text-xs text-stone-500';
         </option>
       </select>
     </label>
+
+    <AttributeFields
+      scope="activity"
+      attributes={place?.activity?.attributes}
+      hint="Anything about doing it — a via ferrata's grade, the gear you need."
+    />
   </fieldset>
 
   <fieldset class="mt-6 rounded-lg border border-stone-200 p-4">
@@ -501,7 +514,7 @@ const hint = 'mt-1 text-xs text-stone-500';
 </form>
 
 <script>
-  import { maxPhotosFor, type Kind } from '../lib/places-constants';
+  import { MAX_ATTRIBUTES, maxPhotosFor, type Kind } from '../lib/places-constants';
 
   type Size = { width: number; height: number };
 
@@ -946,6 +959,79 @@ const hint = 'mt-1 text-xs text-stone-500';
       paint();
     });
 
+    /**
+     * The free-form extras, one block per half of the entry. Rows are cloned
+     * from the block's own template, so the two blocks never share markup or
+     * listeners and a row added to one cannot land in the other.
+     */
+    const attributeBlocks = [
+      ...document.querySelectorAll<HTMLElement>('[data-attributes]'),
+    ];
+
+    for (const block of attributeBlocks) {
+      const list = block.querySelector<HTMLUListElement>('[data-attribute-rows]')!;
+      const rowTemplate = block.querySelector<HTMLTemplateElement>(
+        '[data-attribute-template]',
+      )!;
+      const addAttribute = block.querySelector<HTMLButtonElement>(
+        '[data-add-attribute]',
+      )!;
+
+      const paintAttributes = () => {
+        addAttribute.disabled =
+          list.querySelectorAll('[data-attribute-row]').length >= MAX_ATTRIBUTES;
+      };
+
+      paintAttributes();
+
+      addAttribute.addEventListener('click', () => {
+        const row = rowTemplate.content.firstElementChild!.cloneNode(
+          true,
+        ) as HTMLLIElement;
+        list.appendChild(row);
+        paintAttributes();
+        row.querySelector<HTMLInputElement>('[data-attribute-key]')!.focus();
+      });
+
+      list.addEventListener('click', (event) => {
+        const button = (event.target as HTMLElement).closest(
+          '[data-remove-attribute]',
+        );
+        if (!button) return;
+
+        button.closest<HTMLLIElement>('[data-attribute-row]')?.remove();
+        paintAttributes();
+      });
+    }
+
+    /**
+     * A row needs both halves to mean anything, so half-filled ones are
+     * dropped here as well as on the server — the one at the bottom of the
+     * editor is how you leave the editor, not a mistake worth an error.
+     * A repeated key keeps its last value, which is what an object does.
+     */
+    const attributesFor = (scope: string): Record<string, string> => {
+      const block = document.querySelector<HTMLElement>(
+        `[data-attributes="${scope}"]`,
+      );
+      if (!block) return {};
+
+      const collected: Record<string, string> = {};
+      for (const row of block.querySelectorAll<HTMLLIElement>(
+        '[data-attribute-row]',
+      )) {
+        const key = row
+          .querySelector<HTMLInputElement>('[data-attribute-key]')!
+          .value.trim();
+        const value = row
+          .querySelector<HTMLInputElement>('[data-attribute-value]')!
+          .value.trim();
+        if (key && value) collected[key] = value;
+      }
+
+      return collected;
+    };
+
     /** Hiding rather than disabling: an unticked half is not sent at all, so
      * what is on screen is exactly what will be stored. */
     const paintSections = () => {
@@ -1076,7 +1162,9 @@ const hint = 'mt-1 text-xs text-stone-500';
         bbox: box,
         seasons,
         visibility: isPublic?.checked ? 'public' : 'private',
-        location: isLocation.checked ? { typeId: locationType.value } : null,
+        location: isLocation.checked
+          ? { typeId: locationType.value, attributes: attributesFor('location') }
+          : null,
         activity: isActivity.checked
           ? {
               typeId: activityType.value,
@@ -1085,6 +1173,7 @@ const hint = 'mt-1 text-xs text-stone-500';
               distanceM,
               ascentM: ascent.value.trim() ? Number(ascent.value) : null,
               familyFriendly: family.value,
+              attributes: attributesFor('activity'),
             }
           : null,
         photos,
