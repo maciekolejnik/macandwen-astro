@@ -35,7 +35,11 @@ if (!editable) {
 
     <h1 class="mt-4 text-3xl font-bold text-stone-900">Edit</h1>
 
-    <PlaceForm place={editable} canPublish={isAdmin(user)} />
+    <PlaceForm
+      place={editable}
+      canPublish={isAdmin(user)}
+      unlimitedPhotos={isAdmin(user)}
+    />
   </div>
 </Layout>
 ) : (

@@ -551,6 +551,36 @@ export const activityDetailRelations = relations(activityDetail, ({ one }) => ({
   }),
 }));
 
+/**
+ * One row per object in the bucket, so a person's storage is a `sum` rather
+ * than a listing of R2. Not tied to `entry_photo`: the file is uploaded while
+ * the entry is still being written, and counts against its owner from that
+ * moment whether or not the entry is ever saved.
+ */
+export const upload = sqliteTable(
+  "upload",
+  {
+    /** The R2 key, which is also what makes rows and objects reconcilable. */
+    key: text("key").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    bytes: integer("bytes").notNull(),
+    contentType: text("content_type").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [index("upload_userId_idx").on(table.userId)],
+);
+
+export const uploadRelations = relations(upload, ({ one }) => ({
+  user: one(user, {
+    fields: [upload.userId],
+    references: [user.id],
+  }),
+}));
+
 export const entryPhotoRelations = relations(entryPhoto, ({ one }) => ({
   entry: one(entry, {
     fields: [entryPhoto.entryId],

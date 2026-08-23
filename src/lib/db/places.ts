@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { getDb } from './client';
+import { releaseUploads } from '../media';
 import {
   activityDetail,
   entry,
@@ -22,7 +23,6 @@ import {
   DURATION_BUCKETS,
   EXTENTS,
   MAX_ATTRIBUTES,
-  MAX_PHOTOS,
   MAX_PHOTO_DIMENSION,
   NAME_MAX_LENGTH,
   NOTE_MAX_LENGTH,
@@ -32,6 +32,7 @@ import {
   RELATIONS,
   bucketForMinutes,
   isRelation,
+  maxPhotosFor,
   isValidLatitude,
   isValidLongitude,
   slugify,
@@ -872,7 +873,21 @@ function rating(value: number | null | undefined): number | null {
   return value;
 }
 
-export function normaliseInput(input: PlaceInput): NormalisedInput {
+/**
+ * The photo cap is the one rule with an exception. It exists to stop an entry
+ * becoming somebody's photo album and to keep the site's storage bill
+ * somebody's rather than everybody's — neither of which is an argument against
+ * the person who owns the site. An admin is not a user with extra privileges
+ * here so much as the party the limit is protecting *from* other people.
+ *
+ * Everything else in this function still applies: an admin's photo link is
+ * checked for scheme and length like anyone's, because those are correctness,
+ * not rationing.
+ */
+export function normaliseInput(
+  input: PlaceInput,
+  { unlimitedPhotos = false }: { unlimitedPhotos?: boolean } = {},
+): NormalisedInput {
   const name = input.name?.trim() ?? '';
   if (!name) invalid('This needs a name');
   if (name.length > NAME_MAX_LENGTH) {
@@ -930,8 +945,17 @@ export function normaliseInput(input: PlaceInput): NormalisedInput {
     }))
     .filter((photo) => photo.url.length > 0);
 
-  if (photos.length > MAX_PHOTOS) {
-    invalid(`At most ${MAX_PHOTOS} photos`);
+  // By kind, so a route gets room for the sequence that describes it while a
+  // place stays a place. Enforced here rather than only in the editor: the API
+  // is a public surface, and this is the limit that stops one entry becoming
+  // somebody's photo album.
+  const photoLimit = maxPhotosFor(kind);
+  if (!unlimitedPhotos && photos.length > photoLimit) {
+    invalid(
+      kind === 'location'
+        ? `At most ${photoLimit} photos on a place`
+        : `At most ${photoLimit} photos`,
+    );
   }
   for (const photo of photos) {
     if (photo.url.length > URL_MAX_LENGTH) invalid('That photo link is too long');
@@ -1055,6 +1079,10 @@ async function uniqueSlug(name: string): Promise<string> {
 
 /* ------------------------------------------------------------------ writes */
 
+/** D1 allows 100 bound parameters per statement; `entry_photo` binds seven
+ * columns a row. */
+const PHOTOS_PER_INSERT = Math.floor(100 / 7);
+
 function detailRows(id: string, normalised: NormalisedInput) {
   const db = getDb();
   const statements = [];
@@ -1069,19 +1097,25 @@ function detailRows(id: string, normalised: NormalisedInput) {
       db.insert(activityDetail).values({ entryId: id, ...normalised.activity }),
     );
   }
-  if (normalised.photos.length) {
+  const photoRows = normalised.photos.map((photo, position) => ({
+    id: crypto.randomUUID(),
+    entryId: id,
+    url: photo.url,
+    caption: photo.caption,
+    width: photo.width,
+    height: photo.height,
+    position,
+  }));
+
+  // Written in batches because D1 caps a statement at 100 bound parameters,
+  // and a photo row binds seven of them: an activity's fifty photos in one
+  // insert is three hundred and fifty, which fails at the driver rather than
+  // anywhere this code can see. The chunk is expressed in terms of the two
+  // numbers that decide it, so raising the photo cap cannot quietly break it
+  // again.
+  for (let from = 0; from < photoRows.length; from += PHOTOS_PER_INSERT) {
     statements.push(
-      db.insert(entryPhoto).values(
-        normalised.photos.map((photo, position) => ({
-          id: crypto.randomUUID(),
-          entryId: id,
-          url: photo.url,
-          caption: photo.caption,
-          width: photo.width,
-          height: photo.height,
-          position,
-        })),
-      ),
+      db.insert(entryPhoto).values(photoRows.slice(from, from + PHOTOS_PER_INSERT)),
     );
   }
 
@@ -1094,7 +1128,7 @@ export async function create(
 ): Promise<{ id: string; slug: string }> {
   if (!viewer?.id) invalid('Sign in to add a place');
 
-  const normalised = normaliseInput(input);
+  const normalised = normaliseInput(input, { unlimitedPhotos: isAdmin(viewer) });
   await assertTypes(normalised);
 
   const id = crypto.randomUUID();
@@ -1145,7 +1179,7 @@ export async function update(
   viewer: Viewer,
   input: PlaceInput,
 ): Promise<boolean> {
-  const normalised = normaliseInput(input);
+  const normalised = normaliseInput(input, { unlimitedPhotos: isAdmin(viewer) });
   await assertTypes(normalised);
 
   const db = getDb();
@@ -1189,21 +1223,66 @@ export async function update(
     ...detailRows(id, normalised),
   ];
 
+  // Read before the batch replaces them, so what the edit dropped can be
+  // worked out afterwards. A photo row cascades; the object it points at does
+  // not, and nothing else is ever going to notice it was left behind.
+  const before = await photoUrlsOf(id);
+
   await db.batch(statements as [(typeof statements)[number], ...typeof statements]);
 
+  const kept = new Set(normalised.photos.map((photo) => photo.url));
+  await releaseUploads(
+    before.filter((url) => !kept.has(url)),
+    referencedUrls,
+  );
+
   return true;
+}
+
+function photoUrlsOf(entryId: string): Promise<string[]> {
+  return getDb()
+    .select({ url: entryPhoto.url })
+    .from(entryPhoto)
+    .where(eq(entryPhoto.entryId, entryId))
+    .then((rows) => rows.map((row) => row.url));
+}
+
+/**
+ * Which of these URLs some entry still points at, asked *after* the rows have
+ * gone so the answer counts only the survivors. The same upload can sit on two
+ * entries — a URL copied from one to another — and deleting the object when
+ * the first drops it would quietly break the second.
+ */
+async function referencedUrls(urls: string[]): Promise<Set<string>> {
+  if (urls.length === 0) return new Set();
+
+  const rows = await getDb()
+    .select({ url: entryPhoto.url })
+    .from(entryPhoto)
+    .where(inArray(entryPhoto.url, urls));
+
+  return new Set(rows.map((row) => row.url));
 }
 
 /** Returns `false` when the entry is missing or not the viewer's. */
 export async function remove(id: string, viewer: Viewer): Promise<boolean> {
   if (!viewer?.id) return false;
 
+  const photos = await photoUrlsOf(id);
+
   const result = await getDb()
     .delete(entry)
     .where(and(eq(entry.id, id), eq(entry.userId, viewer.id)))
     .returning({ id: entry.id });
 
-  return result.length > 0;
+  if (result.length === 0) return false;
+
+  // The rows went with the entry, by cascade. Their objects have to be asked
+  // to go, and only after the delete has actually happened — a refused delete
+  // must not take the photos of an entry that is still there.
+  await releaseUploads(photos, referencedUrls);
+
+  return true;
 }
 
 /** Admin-only, and only over their own entries — see `canEdit`. */

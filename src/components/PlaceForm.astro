@@ -12,7 +12,10 @@ import {
   DURATION_BUCKETS,
   DURATION_LABELS,
   EXTENTS,
-  MAX_PHOTOS,
+  MAX_PHOTOS_ACTIVITY,
+  MAX_PHOTOS_LOCATION,
+  MAX_UPLOAD_BYTES_PER_USER,
+  formatBytes,
   NAME_MAX_LENGTH,
   RATINGS,
   RATING_LABELS,
@@ -25,9 +28,14 @@ interface Props {
   place?: PlaceDetail;
   /** Only an admin may publish, so the control is only rendered for one. */
   canPublish?: boolean;
+  /** Admins are not rationed — see `normaliseInput`. Separate from
+   * `canPublish` although both are admin-only today: publishing is editorial
+   * and the caps are about storage, and conflating them would make one of the
+   * two wrong the first time they diverge. */
+  unlimitedPhotos?: boolean;
 }
 
-const { place, canPublish = false } = Astro.props;
+const { place, canPublish = false, unlimitedPhotos = false } = Astro.props;
 
 const types = await listTypes();
 const locationTypes = types.filter((type) => type.kind === 'location');
@@ -58,6 +66,7 @@ const hint = 'mt-1 text-xs text-stone-500';
   id="place-form"
   data-place-id={place?.id}
   data-place-slug={place?.slug}
+  data-unlimited-photos={unlimitedPhotos ? 'true' : undefined}
   method="post"
   action={isEdit ? `/api/places/${place!.id}` : '/api/places'}
   class="mt-8"
@@ -440,7 +449,23 @@ const hint = 'mt-1 text-xs text-stone-500';
     </button>
 
     <p class={hint}>
-      The first one is the picture on the list. Up to {MAX_PHOTOS}.
+      The first one does double duty: it is the picture on the list and the
+      banner across the top of the page, so lead with the one worth seeing
+      twice.{' '}
+      {!unlimitedPhotos && (
+        <>
+          Up to {MAX_PHOTOS_LOCATION} on a place and {MAX_PHOTOS_ACTIVITY} on
+          something to do, within {formatBytes(MAX_UPLOAD_BYTES_PER_USER)} of
+          uploads across everything you add — if you need more room than that,
+          email{' '}
+          <a href="mailto:macnwen@gmail.com" class="underline hover:text-emerald-700">
+            macnwen@gmail.com
+          </a>{' '}
+          and we will raise it.{' '}
+        </>
+      )}
+      Upload photos — several at once, if you like — and they are resized on
+      your device before they are sent; paste a link and it is used as it is.
     </p>
   </fieldset>
 
@@ -489,9 +514,26 @@ const hint = 'mt-1 text-xs text-stone-500';
 </form>
 
 <script>
-  import { MAX_ATTRIBUTES, MAX_PHOTOS } from '../lib/places-constants';
+  import { MAX_ATTRIBUTES, maxPhotosFor, type Kind } from '../lib/places-constants';
 
   type Size = { width: number; height: number };
+
+  /**
+   * How big an uploaded photo is kept. A phone shoots 4000 px wide and the
+   * widest this is ever drawn is a full-width hero on a large screen, so
+   * anything beyond this is bytes nobody sees. Resizing happens on the device:
+   * `sharp` is native and does not run on Workers, Cloudflare Images is a paid
+   * product for a problem this size, and a canvas turns a 5 MB photo into
+   * roughly 300 KB before it leaves the phone — a faster upload as well as a
+   * smaller object.
+   */
+  const MAX_UPLOAD_EDGE = 2000;
+
+  /** WebP because everything already in the bucket is WebP, and because the
+   * quality difference against JPEG at this size is invisible while the file
+   * is a third smaller. */
+  const UPLOAD_TYPE = 'image/webp';
+  const UPLOAD_QUALITY = 0.82;
 
   /** Long enough for a large photo on a phone connection, short enough that a
    * dead host does not hold the save hostage. */
@@ -513,6 +555,8 @@ const hint = 'mt-1 text-xs text-stone-500';
 
   if (form && rows && addPhoto && template && save) {
     const placeId = form.dataset.placeId;
+    // Set by the server for an admin, whom the caps do not apply to.
+    const unlimitedPhotos = form.dataset.unlimitedPhotos === 'true';
     const placeSlug = form.dataset.placeSlug;
 
     const name = el<HTMLInputElement>('place-name')!;
@@ -603,6 +647,20 @@ const hint = 'mt-1 text-xs text-stone-500';
 
     const photoRows = () => [...rows.querySelectorAll<HTMLLIElement>('[data-photo-row]')];
 
+    /** What this entry is, which is a consequence of the two checkboxes rather
+     * than a thing anyone picks — the same rule the server applies. */
+    const currentKind = (): Kind =>
+      isLocation.checked && isActivity.checked
+        ? 'both'
+        : isActivity.checked
+          ? 'activity'
+          : 'location';
+
+    /** A route is allowed more photos than a place, so the ceiling moves when
+     * the checkboxes do. */
+    const photoLimit = () =>
+      unlimitedPhotos ? Infinity : maxPhotosFor(currentKind());
+
     /** The ends have nowhere to move to, and only the first photo is the one
      * that gets used as the picture — so it is worth saying which that is. */
     const paint = () => {
@@ -616,7 +674,7 @@ const hint = 'mt-1 text-xs text-stone-500';
           index === 0 ? 'Main photo' : '';
       });
 
-      addPhoto.toggleAttribute('disabled', all.length >= MAX_PHOTOS);
+      addPhoto.toggleAttribute('disabled', all.length >= photoLimit());
     };
 
     const addRow = (focus = true) => {
@@ -689,6 +747,166 @@ const hint = 'mt-1 text-xs text-stone-500';
       return pending;
     };
 
+    const preview = (row: HTMLElement, url: string) => {
+      const image = row.querySelector<HTMLImageElement>('[data-photo-preview]')!;
+      if (url) image.src = url;
+      image.hidden = !url;
+    };
+
+    const say = (row: HTMLElement, message: string) => {
+      row.querySelector<HTMLParagraphElement>('[data-photo-status]')!.textContent =
+        message;
+    };
+
+    /**
+     * Hands back a decoded bitmap, whatever the browser thinks of the format.
+     *
+     * Everything except Safari is missing a HEIC decoder, and there is no way
+     * to ask a browser whether it has one short of trying, so this tries: a
+     * file the browser handles costs nothing extra, and only when the decode
+     * fails is `heic-to` — libheif compiled to wasm, and three megabytes of
+     * it — fetched to do the work in software.
+     *
+     * The import is dynamic for exactly that reason. Safari users, and anyone
+     * uploading a JPEG, never download the decoder at all; it arrives as its
+     * own chunk the first time somebody actually needs it. The intermediate is
+     * JPEG at high quality rather than PNG because libheif hands back raw
+     * pixels either way and a lossless PNG of a twelve-megapixel photo is
+     * large enough to be worth avoiding, while this is re-encoded to WebP a
+     * moment later regardless.
+     */
+    const bitmapOf = async (file: File, onSoftwareDecode: () => void) => {
+      try {
+        return await createImageBitmap(file);
+      } catch {
+        onSoftwareDecode();
+        const { heicTo } = await import('heic-to');
+        const jpeg = await heicTo({ blob: file, type: 'image/jpeg', quality: 0.94 });
+        return await createImageBitmap(jpeg);
+      }
+    };
+
+    /**
+     * Decodes the file, shrinks it to fit `MAX_UPLOAD_EDGE` and re-encodes it
+     * as WebP. Returns the blob and the size it ended up, which is also the
+     * measurement stored on the row — so an uploaded photo never has to be
+     * downloaded again to find out what shape it is.
+     *
+     * `createImageBitmap` is what refuses HEIC: Safari decodes it and Chrome
+     * and Firefox do not. Since an iPhone shoots HEIC by default, refusing it
+     * would refuse the most likely photo anybody has, so `bitmapOf` decodes it
+     * in wasm instead.
+     *
+     * That path is slow enough to be worth admitting to — several seconds for
+     * a large photo, on the main thread — hence the callback, which the caller
+     * uses to say so rather than leave the row looking stuck.
+     */
+    const resize = async (file: File, onSoftwareDecode: () => void) => {
+      const source = await bitmapOf(file, onSoftwareDecode);
+      const scale = Math.min(1, MAX_UPLOAD_EDGE / Math.max(source.width, source.height));
+      const width = Math.round(source.width * scale);
+      const height = Math.round(source.height * scale);
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext('2d')!.drawImage(source, 0, 0, width, height);
+      source.close();
+
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, UPLOAD_TYPE, UPLOAD_QUALITY),
+      );
+      if (!blob) throw new Error('encode failed');
+
+      return { blob, width, height };
+    };
+
+    const upload = async (row: HTMLElement, file: File) => {
+      const button = row.querySelector<HTMLButtonElement>('[data-upload-photo]')!;
+      const field = row.querySelector<HTMLInputElement>('[data-photo-url]')!;
+
+      button.disabled = true;
+      say(row, 'Preparing…');
+
+      try {
+        const { blob, width, height } = await resize(file, () =>
+          say(row, 'Converting from HEIC — this can take a few seconds…'),
+        );
+
+        say(row, 'Uploading…');
+        const response = await fetch('/api/uploads', {
+          method: 'POST',
+          headers: { 'content-type': UPLOAD_TYPE },
+          body: blob,
+        });
+        const payload = (await response.json().catch(() => null)) as
+          | { url?: string; error?: string }
+          | null;
+
+        if (!response.ok || !payload?.url) {
+          say(row, payload?.error ?? 'That upload did not work. Try again.');
+          return;
+        }
+
+        field.value = payload.url;
+        // Already measured, on the file itself: the upload knows the shape it
+        // wrote, so saving never has to load the photo back to learn it.
+        measurements.set(payload.url, Promise.resolve({ width, height }));
+        preview(row, payload.url);
+        say(row, '');
+      } catch (error) {
+        // The message is deliberately vague — a visitor cannot act on a wasm
+        // fault — but the console gets the real thing, because "could not be
+        // read" covers everything from a corrupt file to a decoder that
+        // failed to load, and those want telling apart.
+        console.error('Photo upload failed', error);
+        say(row, 'That file could not be read. Try a JPEG, PNG or WebP.');
+      } finally {
+        button.disabled = false;
+      }
+    };
+
+    /**
+     * Spreads a batch of picked files across rows: the first lands in the row
+     * whose Upload button was pressed, and every other one gets a row of its
+     * own. Someone back from a trip has thirty photos to add, and doing that a
+     * click at a time is thirty rounds of the same four gestures.
+     *
+     * Sequential rather than `Promise.all`, deliberately. Resizing is canvas
+     * and — for HEIC — wasm work on the main thread, so twenty at once would
+     * lock the tab solid for the length of the whole batch and finish no
+     * sooner. One at a time also means each row's status line is telling the
+     * truth about what is happening right now.
+     *
+     * A file that fails takes its own row down with it and nothing else: the
+     * row keeps its message, and the rest of the batch carries on. Losing
+     * twenty-nine good photos to one corrupt one would be a poor trade.
+     */
+    const uploadAll = async (first: HTMLElement, files: File[]) => {
+      // The cap is counted against rows, not files, because the rows already
+      // present — pasted links included — are what the server will be asked to
+      // save. Anything over it is refused here rather than at the far end of a
+      // long upload.
+      const room = photoLimit() - photoRows().length + 1;
+      const accepted = files.slice(0, Math.max(room, 0));
+      const dropped = files.length - accepted.length;
+
+      const targets = [first, ...accepted.slice(1).map(() => addRow(false))];
+
+      for (const [index, file] of accepted.entries()) {
+        await upload(targets[index], file);
+      }
+
+      if (dropped > 0) {
+        say(
+          first,
+          `Only ${accepted.length} would fit — ${dropped} ${
+            dropped === 1 ? 'photo was' : 'photos were'
+          } left out.`,
+        );
+      }
+    };
+
     // Measuring as the URL is typed rather than only on save, so the request
     // overlaps with the rest of the form being filled in and submitting is
     // still instant. `change` rather than `input`: a URL is not worth loading
@@ -699,6 +917,22 @@ const hint = 'mt-1 text-xs text-stone-500';
 
       const url = (field as HTMLInputElement).value.trim();
       if (url) void measure(url);
+
+      const row = field.closest<HTMLLIElement>('[data-photo-row]');
+      if (row) preview(row, url);
+    });
+
+    // Picking files is the other half of the same listener: `change` is what
+    // a file input fires too.
+    rows.addEventListener('change', (event) => {
+      const field = event.target as HTMLInputElement;
+      if (!field.matches('[data-photo-file]')) return;
+
+      const row = field.closest<HTMLLIElement>('[data-photo-row]');
+      const files = Array.from(field.files ?? []);
+      // Cleared so choosing the same file again still fires a change.
+      field.value = '';
+      if (row && files.length) void uploadAll(row, files);
     });
 
     paint();
@@ -710,7 +944,9 @@ const hint = 'mt-1 text-xs text-stone-500';
       const row = (event.target as HTMLElement).closest<HTMLLIElement>('[data-photo-row]');
       if (!button || !row) return;
 
-      if (button.hasAttribute('data-remove-photo')) {
+      if (button.hasAttribute('data-upload-photo')) {
+        row.querySelector<HTMLInputElement>('[data-photo-file]')!.click();
+      } else if (button.hasAttribute('data-remove-photo')) {
         row.remove();
       } else if (button.hasAttribute('data-move-up')) {
         const previous = row.previousElementSibling;
@@ -806,6 +1042,10 @@ const hint = 'mt-1 text-xs text-stone-500';
     paintSections();
     isLocation.addEventListener('change', paintSections);
     isActivity.addEventListener('change', paintSections);
+    // Ticking "something to do" raises the photo ceiling, so the Add button
+    // has to be asked again whether it is still out of room.
+    isLocation.addEventListener('change', paint);
+    isActivity.addEventListener('change', paint);
 
     /**
      * Accepts `42.1, 2.7`, `42.1 2.7` and the `42.1,2.7` that a URL gives you.
