@@ -58,6 +58,12 @@ const [hero, ...morePhotos] = place?.photos ?? [];
 // throws away most of the subject, and letting it run full-bleed at its own
 // ratio pushes everything else off the screen.
 //
+// The header's height comes from the photo's own ratio rather than a fixed
+// band, so a panorama stays a panorama instead of having its ends cut off.
+// It is clamped at both ends: never taller than most of the viewport, and
+// never so short that the name has nowhere to sit. `object-cover` still
+// handles the crop when a clamp bites.
+//
 // Photos uploaded before dimensions were recorded have no width or height, so
 // they take the in-flow path. That's the safe way round: a wrongly in-flow
 // photo just looks ordinary, a wrongly cropped one looks broken.
@@ -88,7 +94,10 @@ const linkCandidates = canLink ? await listVisible(user) : [];
     image={place.photoUrl ?? undefined}
   >
     {wideHero && hero && (
-      <div class="relative h-[55vh] min-h-[340px] w-full overflow-hidden bg-stone-900">
+      <div
+        class="relative max-h-[70vh] min-h-[260px] w-full overflow-hidden bg-stone-900"
+        style={`aspect-ratio: ${hero.width} / ${hero.height}`}
+      >
         <img
           src={hero.url}
           alt={hero.caption ?? place.name}

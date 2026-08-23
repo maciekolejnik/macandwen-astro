@@ -635,7 +635,18 @@ into a wide band throws away most of the subject, which is the same argument
 that keeps cards uncropped; and letting it run full-bleed at its own ratio
 turns the header into a wall that pushes everything else off the screen.
 
-The decision is made on the stored `width` and `height`, so a photo saved
+**The header's height comes from the photo, not from a fixed band.** The stored
+ratio is put on the container as `aspect-ratio`, clamped between 260px and
+70vh, with `object-cover` still handling the crop when a clamp bites.
+
+A fixed height was tried first, copied from the blog hero, and panoramas paid
+for it: a band a little under 3:1 crops a 6:1 photo to half its width, which
+is precisely the sweep that made someone take a panorama. Letting the box
+follow the photo means a panorama stays a panorama. The upper clamp is what a
+full-bleed header costs — a 3:2 photo across a wide window would be taller than
+the screen — so ordinary photos still crop vertically, as they did before.
+
+Both decisions rest on the stored `width` and `height`, so a photo saved
 before those columns existed takes the in-flow path. That is the safe way
 round — a photo that stays in the flow when it could have been a header just
 looks ordinary, whereas a wrongly cropped one looks broken. Such rows pick up
