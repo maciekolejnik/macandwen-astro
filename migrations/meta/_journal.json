@@ -36,6 +36,13 @@
       "when": 1787267692942,
       "tag": "0009_packing_list_options",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1787507523837,
+      "tag": "0010_trips",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,115 @@
+---
+import type { TripDetail } from '../lib/db/trips';
+import { buildTimeline } from '../lib/trips-view';
+import {
+  EVENT_KIND_ICONS,
+  EVENT_KIND_LABELS,
+  formatDayHeading,
+  nightsLabel,
+} from '../lib/trips-constants';
+
+interface Props {
+  trip: TripDetail;
+}
+
+const { trip } = Astro.props;
+const { days, truncated } = buildTimeline(trip);
+---
+
+{days.length === 0 ? (
+  <p class="mt-4 rounded-xl border border-dashed border-stone-300 bg-white p-6 text-sm text-stone-500">
+    Nothing on the timeline yet.
+    {trip.canEdit && (
+      <>
+        {' '}
+        <a href={`/trips/${trip.slug}/edit`} class="font-medium text-emerald-700 hover:underline">
+          Add the first day
+        </a>.
+      </>
+    )}
+  </p>
+) : (
+  <ol class="mt-4 space-y-6">
+    {days.map((day) => (
+      <li class="relative pl-6">
+        <!-- The line down the left, joined between days rather than per card. -->
+        <span
+          aria-hidden="true"
+          class="absolute left-1.5 top-2 h-full w-px bg-stone-200"
+        ></span>
+        <span
+          aria-hidden="true"
+          class:list={[
+            'absolute left-0 top-1.5 h-3 w-3 rounded-full border-2 border-white',
+            day.events.length > 0 ? 'bg-emerald-500' : 'bg-stone-300',
+          ]}
+        ></span>
+
+        <h3 class="flex flex-wrap items-baseline gap-2">
+          <span class="text-sm font-semibold text-stone-900">
+            Day {day.number}
+          </span>
+          <span class="text-sm text-stone-500">{formatDayHeading(day.date)}</span>
+        </h3>
+
+        {day.continuing.length > 0 && (
+          <p class="mt-1 text-xs text-stone-500">
+            Still at {day.continuing.map((event) => event.title).join(', ')}
+          </p>
+        )}
+
+        {day.events.length > 0 ? (
+          <ul class="mt-2 space-y-2">
+            {day.events.map((event) => (
+              <li class="rounded-xl border border-stone-200 bg-white p-4">
+                <div class="flex flex-wrap items-baseline gap-2">
+                  <span aria-hidden="true">{EVENT_KIND_ICONS[event.kind]}</span>
+
+                  <h4 class="font-medium text-stone-900">
+                    {event.entry ? (
+                      <a
+                        href={`/places/${event.entry.slug}`}
+                        class="transition-colors hover:text-emerald-700 hover:underline"
+                      >
+                        {event.title}
+                      </a>
+                    ) : (
+                      event.title
+                    )}
+                  </h4>
+
+                  <span class="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600">
+                    {EVENT_KIND_LABELS[event.kind]}
+                  </span>
+
+                  {nightsLabel(event) && (
+                    <span class="text-xs text-stone-500">{nightsLabel(event)}</span>
+                  )}
+
+                  {event.entry?.typeLabel && (
+                    <span class="text-xs text-stone-400">{event.entry.typeLabel}</span>
+                  )}
+                </div>
+
+                {event.note && (
+                  <p class="mt-2 whitespace-pre-line text-sm text-stone-600">
+                    {event.note}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p class="mt-2 text-sm text-stone-400">Nothing written down.</p>
+        )}
+      </li>
+    ))}
+  </ol>
+)}
+
+{truncated && (
+  <p class="mt-4 text-xs text-stone-500">
+    Only the first stretch of this trip is shown — its dates span longer than a
+    trip plausibly does.
+  </p>
+)}

@@ -191,6 +191,11 @@ site's own, and live below the better-auth tables in `src/lib/db/schema.ts` so
 a regeneration of the auth half stays easy to diff. They are described in
 [packing-lists.md](./packing-lists.md).
 
+`entry` and the tables around it are Places — see [places.md](./places.md) —
+and `trip`, `trip_member`, `trip_packing_item` and `trip_event` are Trips, in
+[trips.md](./trips.md). Trips reference both: a timeline entry points at an
+`entry`, and a trip's packing is copied out of a `packing_list`.
+
 Query code for them belongs in a module per feature — `src/lib/db/packing-lists.ts`
 — rather than in pages or API routes, so access rules are written once and can
 be tested without a request.
