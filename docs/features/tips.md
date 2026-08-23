@@ -1,48 +1,53 @@
 # Tips
 
-A section for the things we recommend: apps we actually use, gear that earned
-its place in the bag, products worth the money, the way our setup is put
-together. Less "here is what we did on Saturday" than the blog, less structured
-than places — a small pile of opinions with enough shape to be browsable.
+A section for the things we recommend: apps we use, gear that earned its place
+in the bag, products worth the money, the way our setup is put together. Less
+"here is what we did on Saturday" than the blog, less structured than places — a
+small pile of opinions with enough shape to be browsable.
 
 This document is the design and the plan. It is written before the code, so
 everything below is a decision with its reasoning attached rather than a
 description of what exists.
 
-Status: **Scoping.** Nothing has been built. Open questions are collected in
-[Decisions needed](#decisions-needed).
+Status: **Scoping.** Nothing has been built yet.
+
+**The guiding constraint is that we do not yet know what a tip looks like.** We
+have an idea of the first few and no idea of the tenth. So the design below is
+deliberately thin: the smallest thing that can hold real content, chosen so that
+every likely next step is an addition rather than a rewrite. Where a richer
+option was tempting, the reason it was deferred is recorded rather than
+discarded.
 
 ## The shape of the problem
 
-A tip is not a uniform record. "Komoot for route planning" wants a link, a
-platform list and a price. "Our camper kitchen setup" wants photos and three
-paragraphs. "Merino base layers" wants a brand, a size note and a verdict. Any
-schema wide enough to hold all three is mostly null columns, and any schema
-narrow enough to be honest excludes the next tip we want to write.
+A tip is not a uniform record. "Komoot for route planning" wants a link and a
+price. "Our camper kitchen setup" wants photos and three paragraphs. "Merino
+base layers" wants a brand and a size note. Any schema wide enough to hold all
+three is mostly null columns; any schema narrow enough to be honest excludes the
+next tip we want to write.
 
-That is the argument for **content files, not a database table** — which matches
-your instinct. It is worth stating why explicitly, because packing lists and
-places both went the other way:
+That is the argument for **content files, not a database table.** It is worth
+stating explicitly, because packing lists and places both went the other way:
 
 | | Blog / **Tips** | Packing lists, places |
 | --- | --- | --- |
 | Who writes it | Us, in an editor, in Markdown | Users, in a form, in the browser |
-| Shape | Freeform prose, per-item extras | Fixed fields, queried and filtered |
+| Shape | Freeform prose | Fixed fields, queried and filtered |
 | Needs a session | No — fully prerendered | Yes — owner, visibility, edits |
-| Cost of a new field | Add to the Zod schema, backfill nothing | Migration, API, form, tests |
+| Cost of a new field | Add to the Zod schema | Migration, API, form, tests |
 
 Tips are authored by us and read by everyone. Nothing about them needs a row.
 So: **a `tips` content collection alongside `blog`, one Markdown file per tip,
 prerendered.** No `DB` binding, no auth, no API routes, no migrations.
 
 The escape hatch, if tips ever become user-submitted or need ratings from
-signed-in visitors, is the same one the blog would use: keep the Markdown as the
+signed-in visitors, is the one the blog would use: keep the Markdown as the
 content and add a table only for the interactive part. Nothing here forecloses
 that.
 
 ## The model
 
-### One collection, a rich but optional frontmatter schema
+### One collection, a deliberately small schema
 
 ```ts
 const tips = defineCollection({
@@ -50,91 +55,132 @@ const tips = defineCollection({
   schema: z.object({
     title: z.string(),
     summary: z.string(),
-    category: z.enum([...]),          // see decisions
     tags: z.array(z.string()).default([]),
-    verdict: z.enum(['love-it', 'good', 'mixed']).optional(),
-    link: z.url().optional(),          // the app / product's own site
-    price: z.string().optional(),      // free text: "Free", "£4/mo", "~€120"
-    platforms: z.array(z.string()).default([]),
+    link: z.url().optional(),
     featured_image: z.url().optional(),
     small_image: z.url().optional(),
-    updated: z.string().optional(),    // tips age; this is the date that matters
-    featured: z.boolean().default(false),
+    updated: z.string(),
   }),
 });
 ```
 
-Two things this buys us. **The optional fields are the per-tip variation** — an
-app tip fills in `link`, `price` and `platforms`; a setup write-up fills in none
-of them and leans on the prose. And **`updated` rather than `publishdate`**,
-because a recommendation is a live claim: what matters is when we last stood
-behind it, not when we first wrote it. Ordering by `updated` also gives us a
-free reason to revisit stale entries.
+Four decisions are packed into that.
 
-`category` is an enum rather than free text so the index can group reliably and
-a typo fails the build. `tags` stay free-form for everything the enum is too
-coarse for.
+**Tags, not categories.** A category enum forces a taxonomy to be invented
+before the content exists, and the first tip that is both "app" and "travel"
+breaks it. Tags cost nothing, several can apply at once, and the ones that
+actually recur will tell us what the categories should have been. If a fixed
+taxonomy earns its place later, deriving it from tags we already use is easy;
+un-inventing an enum after writing twenty files is not.
+
+The price of free-form tags is typos — `camper` and `campervan` silently
+becoming two things. That is a real cost and the reason to eventually promote
+tags to an enum. For now, with one author and a handful of files, a build-time
+warning is not worth the code.
+
+**No verdict field.** Everything in this section is a recommendation; a field
+that always reads "we like it" is noise. If we ever want to write about
+something we *don't* recommend, the prose can say so, and the tag `avoid` costs
+nothing.
+
+**`updated`, not `publishdate`, and it is required.** A recommendation is a live
+claim — what matters is when we last stood behind it, not when we first wrote
+it. Making it required means the index can always sort, and a stale date is a
+visible prompt to revisit the entry.
+
+**Images are URLs**, matching the blog's convention exactly, and both are
+optional so a tip about an app can exist without hunting for a picture. The
+index must therefore look right with a mix of card types — see below.
+
+**Nothing declares whether a tip is one product or a themed roundup.** The
+schema does not need to know: a roundup is a file with prose and no `link`, a
+single-product tip is a file with a `link`. Both render through the same
+template, which is what "keep it flexible" buys.
+
+**One voice.** No author field. The site speaks as "we".
 
 ### Routes
 
-- `/tips` — the index: grouped or filtered by category, cards showing title,
-  summary, category badge, verdict and image if present.
-- `/tips/[slug]` — one tip: prose, plus a small facts panel built from whichever
-  optional fields are set (link, price, platforms, verdict, last updated).
-- Possibly `/tips/category/[category]` — only if the index gets long enough to
-  need it. Not in the first release.
+- `/tips` — the index: all tips, newest `updated` first, as cards.
+- `/tips/[slug]` — one tip: the prose, plus its link and tags.
 
-All prerendered — no `export const prerender = false` anywhere in this feature.
+Both prerendered — no `export const prerender = false` anywhere in this feature.
 
-### Where it lives in the site
+Deliberately absent: tag pages, search, per-category routes, cross-links to
+places or blog posts. Tags render as plain labels in the first release, not
+links. Each of those is an addition later.
 
-A fourth nav item after Blog, Packing lists, Places. The name in the nav is a
-decision below; the route is `/tips` either way, since a URL is a handle, not a
-title.
+### The index with mixed cards
 
-## Scope for the first release
+Because `featured_image` is optional, some cards have a picture and some do not.
+A grid that leaves a grey box where the image would be looks broken. The plan is
+a **single-column list of compact rows** rather than the blog's image-led grid:
+title, summary, tags, date, with a small thumbnail on the left only when one
+exists. A row without a thumbnail is a shorter row, not a hole.
 
-1. The `tips` collection and its schema in `src/content.config.ts`.
-2. Six to ten real tips written as Markdown, enough to prove the schema against
-   genuinely different content (one app, one product, one setup write-up at
-   minimum).
-3. `/tips` index with category grouping and a `TipCard` component.
-4. `/tips/[slug]` detail page with the facts panel.
-5. Nav entry, and a link from the homepage if it fits.
+## Navigation
 
-Deliberately **not** in the first release: search, tag pages, per-category
-routes, cross-links from tips to places or blog posts, affiliate links, comments
-or ratings. Each is an addition rather than a rewrite.
+This is the fourth section, and the nav bar is already at its limit: on a narrow
+phone, "Blog · Packing · Places & activities" plus the auth link and the
+Instagram icon is a squeeze before "Tips" is added. Adding a fifth item without
+addressing this makes every page worse, so the nav change is part of this
+feature rather than a follow-up.
+
+**The plan: a hamburger menu below `sm`, the current inline row at `sm` and
+above.** The section links collapse into a button that opens a panel; the logo
+stays, and the auth link stays visible outside the menu — signing in is the one
+action a visitor should never have to open a menu to find.
+
+| Option | Verdict |
+| --- | --- |
+| **Hamburger below `sm`, inline row above** | Chosen. Conventional, no new dependency, and it keeps growing to six sections cheap. Desktop is untouched, so nothing that works today changes. |
+| Horizontally scrolling nav row | No affordance — links off the right edge are invisible, and it degrades further with each section. |
+| A "More" dropdown holding the overflow | Requires deciding which two sections are second-class, and the answer changes per visitor. |
+| Shorten the labels ("Places", "Tips", …) | Worth doing anyway, but it buys one more item, not a structure. |
+
+Two smaller notes fall out of it. **"Places & activities" becomes "Places" in
+the nav** — the long label was always the awkward one, and the page heading can
+keep the honest full name. And the panel must work with the transparent header
+variant used over hero images, so the open state needs a solid background rather
+than inheriting the translucent one.
+
+The menu is a small amount of client-side JavaScript in `Layout.astro`: a toggle
+button, a panel, closing on outside click and on `Escape`, `aria-expanded` on
+the button. No island, no framework.
+
+**Not doing:** the panel does not list individual tips or tags. A nav item that
+expands into a mini table of contents is a nice idea, but it means the nav reads
+content, which pulls a collection query into every page's layout for a section
+with under ten entries. `/tips` is one click away and can show everything
+properly. Revisit if the section grows past the point where a flat index stops
+being browsable.
+
+## Plan
+
+1. The `tips` collection in `src/content.config.ts`.
+2. The nav change: hamburger below `sm`, shortened labels. Independent of the
+   content, and worth landing first so the fifth item has somewhere to go.
+3. `/tips` index and a `TipCard` component.
+4. `/tips/[slug]` detail page.
+5. Three or four real tips, chosen to be genuinely different from each other —
+   one app, one product, one setup write-up — because that is what tests whether
+   the thin schema holds.
 
 ## Testing
 
-The existing suite covers the auth layer only, and runs in workerd against D1.
-Tips touch neither, so the meaningful check is `npm run build` — a bad
-frontmatter field is a build failure, which is most of the safety net a content
-collection needs. `npx astro check` covers the types.
+The existing suite covers the auth layer only and runs in workerd against D1.
+Tips touch neither, so the meaningful check is `npm run build`: bad frontmatter
+is a build failure, which is most of the safety net a content collection needs.
+`npx astro check` covers the types. The nav change is the part with real
+regression risk — it touches every page — so it wants a manual pass at both
+breakpoints, over a hero image and over a plain header.
 
-## Decisions needed
+## Future deliverables
 
-1. **The name.** "Tips" is broad and a bit thin. Alternatives: **Recommends**,
-   **Kit**, **What we use**, **Gear & apps**, **Favourites**. My preference is
-   **"What we use"** as the nav label with `/tips` as the route — it says
-   exactly what the section is and is hard to mistake for travel advice.
-2. **The categories.** Proposed starting enum: `apps`, `gear`, `home`,
-   `travel`, `outdoors`. Do you want `books`/`media`? Should `home` and `travel`
-   be separate, given a camper setup is arguably both?
-3. **Whether a tip is one product or a themed list.** Two workable shapes: one
-   file = one recommendation ("Komoot"), or one file = a themed roundup ("Five
-   apps we use for trips"). The schema above assumes the first; roundups can
-   still exist as prose but their frontmatter facts panel would be empty. Pick
-   one as the default so the index looks consistent.
-4. **Images.** Blog posts use absolute `featured_image` URLs from an external
-   host. Do tips follow the same convention, use `public/`, or go image-free
-   with a category icon instead? Image-free is fastest and probably fine for an
-   app recommendation.
-5. **The verdict field.** Is a three-way `love-it | good | mixed` useful, or is
-   everything here implicitly a recommendation and the field just noise? A
-   related question: do we ever write about something we *don't* recommend?
-6. **Attribution.** Do individual tips say whether it's Mac's or Wen's
-   recommendation, or does the site speak with one voice?
-7. **Homepage placement.** Should featured tips surface on `/`, or is the nav
-   entry enough for the first release?
+Recorded so the choices above read as deferrals rather than omissions.
+
+- **Tags become links**, then tag pages at `/tips/tag/[tag]`.
+- **A fixed category enum**, derived from whichever tags actually recur.
+- **Cross-links**: a tip pointing at a place, a blog post pointing at a tip.
+- **Featured tips on the homepage**, once there are enough to choose between.
+- **Search**, if the index outgrows a single scrollable list.
