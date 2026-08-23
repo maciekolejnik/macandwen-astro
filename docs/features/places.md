@@ -624,6 +624,23 @@ badges directly beneath it already did.
 aspect ratio under the title, and the others go in a Photos section further
 down, in columns so the ragged heights do not leave gaps.
 
+**A landscape first photo becomes the header, a portrait one does not.** When
+the picture is wider than it is tall it runs full-bleed with the entry's name
+over the bottom of it, the way a blog post's featured image does — that
+treatment is what makes a post's opening feel like a place rather than a
+record, and these are pages about places worth looking at.
+
+A portrait photo is left alone in the flow at text width. Cropping a tall photo
+into a wide band throws away most of the subject, which is the same argument
+that keeps cards uncropped; and letting it run full-bleed at its own ratio
+turns the header into a wall that pushes everything else off the screen.
+
+The decision is made on the stored `width` and `height`, so a photo saved
+before those columns existed takes the in-flow path. That is the safe way
+round — a photo that stays in the flow when it could have been a header just
+looks ordinary, whereas a wrongly cropped one looks broken. Such rows pick up
+their dimensions the next time the entry is saved, and the page changes then.
+
 A carousel was built and removed. With every photo at its natural shape, a
 strip has to be as tall as its tallest member, so a panorama sitting next to a
 portrait was displayed as a thin band in an acre of empty background. The

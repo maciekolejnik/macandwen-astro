@@ -52,6 +52,17 @@ const extras = place
 // Photos arrive ordered by `position`, so the first is the default picture.
 const [hero, ...morePhotos] = place?.photos ?? [];
 
+// A landscape picture becomes the page's header, the way a blog post's does:
+// full-bleed, with the name sitting over the bottom of it. A portrait one
+// stays in the flow at text width — cropping a tall photo into a wide band
+// throws away most of the subject, and letting it run full-bleed at its own
+// ratio pushes everything else off the screen.
+//
+// Photos uploaded before dimensions were recorded have no width or height, so
+// they take the in-flow path. That's the safe way round: a wrongly in-flow
+// photo just looks ordinary, a wrongly cropped one looks broken.
+const wideHero = Boolean(hero?.width && hero?.height && hero.width >= hero.height);
+
 // The entry and whatever it is linked to, so "park at" and "starts at" are a
 // glance rather than two page loads. The entry's own pin is the focused one.
 const mapPlaces = place
@@ -76,34 +87,90 @@ const linkCandidates = canLink ? await listVisible(user) : [];
     description={place.description ?? `${place.name} — a place worth knowing.`}
     image={place.photoUrl ?? undefined}
   >
+    {wideHero && hero && (
+      <div class="relative h-[55vh] min-h-[340px] w-full overflow-hidden bg-stone-900">
+        <img
+          src={hero.url}
+          alt={hero.caption ?? place.name}
+          class="absolute inset-0 h-full w-full object-cover"
+        />
+        {/* Dark at the top for the back link, heavier at the bottom for the name. */}
+        <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/40"></div>
+
+        <div class="absolute top-6 right-0 left-0">
+          <Container width="detail">
+            <a
+              href={backHref}
+              class="text-sm text-white/80 transition-colors hover:text-white"
+            >
+              &larr; All places &amp; activities
+            </a>
+          </Container>
+        </div>
+
+        <div class="absolute right-0 bottom-0 left-0 pb-8 sm:pb-12">
+          <Container width="detail">
+            <h1 class="text-3xl leading-tight font-bold text-white sm:text-5xl">
+              {place.name}
+            </h1>
+            {hero.caption && (
+              <p class="mt-2 text-sm text-white/60">{hero.caption}</p>
+            )}
+          </Container>
+        </div>
+      </div>
+    )}
+
     <Container width="detail" class="py-12">
-      <a
-        href={backHref}
-        class="text-sm text-stone-500 transition-colors hover:text-emerald-700"
-      >
-        &larr; All places &amp; activities
-      </a>
-
-      <div class="mt-4 flex items-start justify-between gap-4">
-        <h1 class="text-3xl font-bold text-stone-900">{place.name}</h1>
-
-        <div class="mt-1 flex shrink-0 items-center gap-2">
-          {place.isOwn && place.visibility === 'private' && (
-            <span class="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-600">
-              Private
-            </span>
-          )}
-
-          {place.isOwn && (
+      {wideHero ? (
+        // The name and the way back are in the header above, so all that is
+        // left of this row is the owner's controls.
+        place.isOwn && (
+          <div class="mb-4 flex items-center justify-end gap-2">
+            {place.visibility === 'private' && (
+              <span class="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-600">
+                Private
+              </span>
+            )}
             <a
               href={`/places/${place.slug}/edit`}
               class="rounded-lg border border-stone-300 bg-white px-3 py-1 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-100"
             >
               Edit
             </a>
-          )}
-        </div>
-      </div>
+          </div>
+        )
+      ) : (
+        <Fragment>
+          <a
+            href={backHref}
+            class="text-sm text-stone-500 transition-colors hover:text-emerald-700"
+          >
+            &larr; All places &amp; activities
+          </a>
+
+          <div class="mt-4 flex items-start justify-between gap-4">
+            <h1 class="text-3xl font-bold text-stone-900">{place.name}</h1>
+
+            <div class="mt-1 flex shrink-0 items-center gap-2">
+              {place.isOwn && place.visibility === 'private' && (
+                <span class="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-600">
+                  Private
+                </span>
+              )}
+
+              {place.isOwn && (
+                <a
+                  href={`/places/${place.slug}/edit`}
+                  class="rounded-lg border border-stone-300 bg-white px-3 py-1 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-100"
+                >
+                  Edit
+                </a>
+              )}
+            </div>
+          </div>
+        </Fragment>
+      )}
 
       <Rating rating={place.rating} showLabel />
 
@@ -123,17 +190,19 @@ const linkCandidates = canLink ? await listVisible(user) : [];
       </p>
 
       <!--
-        The first photo is the entry's picture, shown at its own aspect ratio.
+        A portrait first photo stays here, in the flow at text width and at its
+        own aspect ratio. A landscape one has already been used as the header
+        above, so this is skipped.
+
         A carousel was tried and removed: a panorama and a portrait in one
         strip forced either a crop or a letterbox, and neither is worth the
         interaction. The rest go in a section further down.
 
-        Full width and above the fold makes this the largest layout shift on
-        the site when it loads, so the measured `width`/`height` are emitted
-        to reserve its box. `w-full` still governs the drawn size; the pair is
-        only there to state the ratio.
+        The measured `width`/`height` are emitted to reserve the box before the
+        photo arrives. `w-full` still governs the drawn size; the pair is only
+        there to state the ratio.
       -->
-      {hero && (
+      {hero && !wideHero && (
         <figure class="mt-6">
           <img
             src={hero.url}
