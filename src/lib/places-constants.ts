@@ -128,7 +128,7 @@ export const RELATIONS = {
   parks_at: { label: 'Park at', inverse: 'Parking for', symmetric: false },
   passes_through: { label: 'Passes through', inverse: 'On the way of', symmetric: false },
   ends_at: { label: 'Ends at', inverse: 'Finishing point for', symmetric: false },
-  inside: { label: 'Part of', inverse: 'Contains', symmetric: false },
+  inside: { label: 'Inside', inverse: 'Contains', symmetric: false },
   near: { label: 'Near', inverse: 'Near', symmetric: true },
   related: { label: 'See also', inverse: 'See also', symmetric: true },
 } as const;

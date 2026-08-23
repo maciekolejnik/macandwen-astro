@@ -405,6 +405,11 @@ the lake — which, being a hybrid, is both the place and the swim without a
 second row. `parent_of` is `inside` in the other direction, so there is one
 relation rather than two names for one edge.
 
+`inside` reads as **"Inside"**, not "Part of". A cove is arguably part of a
+coastline, but a hike is not part of Montserrat — it is *in* it, and the same
+relation carries both. "Part of" also fought its own inverse: "Contains" was
+already the containment reading.
+
 **Direction matters; symmetry is handled at read time.** `near` and `related`
 are symmetric, so reading an entry's links unions both directions and flips the
 label for the ones stored backwards. Storing both directions instead would
