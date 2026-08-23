@@ -1,5 +1,6 @@
 ---
 import Container from '../../components/Container.astro';
+import PlaceHeroOverlay from '../../components/PlaceHeroOverlay.astro';
 import Layout from '../../layouts/Layout.astro';
 import { getBySlug, listVisible } from '../../lib/db/places';
 import Rating from '../../components/Rating.astro';
@@ -61,11 +62,12 @@ const [hero, ...morePhotos] = place?.photos ?? [];
 //            a panorama instead of having its ends cut off, clamped so it is
 //            never taller than most of the viewport nor so short that the
 //            name has nowhere to sit. `object-cover` crops when a clamp bites.
-// 'narrow' — portrait. The band is full-bleed too, but a tall photo cannot
-//            fill it without being cropped to pieces, so the photo is
-//            contained at its own shape and the space either side is filled
-//            with a blurred copy of it. A fixed height here, since a
-//            portrait's own ratio would make a header taller than the screen.
+// 'narrow' — portrait, drawn at the width of the text below it and at its own
+//            ratio. Nothing is cropped and nothing is drawn behind it: the
+//            page's own background is all that shows either side. Stretching
+//            a tall photo across the window would crop away most of the
+//            subject, and filling the gap with a blurred copy of the photo
+//            was tried and was more decoration than the page wanted.
 // null     — no photo, or one stored before dimensions were recorded. Falls
 //            back to a plain heading with the picture below it. That is the
 //            safe way round: an in-flow photo just looks ordinary, whereas a
@@ -102,69 +104,54 @@ const linkCandidates = canLink ? await listVisible(user) : [];
     description={place.description ?? `${place.name} — a place worth knowing.`}
     image={place.photoUrl ?? undefined}
   >
+    {/*
+      The header, in one of two widths. Both start at the top of the page with
+      the way back laid over the photo rather than above it — a header that
+      does not reach the top of the page reads as a card that has drifted.
+    */}
     {heroMode && hero && (
-      <div
-        class:list={[
-          'relative w-full overflow-hidden bg-stone-900',
-          heroMode === 'wide'
-            ? 'max-h-[70vh] min-h-[260px]'
-            : 'h-[70vh] min-h-[380px]',
-        ]}
-        style={
-          heroMode === 'wide'
-            ? `aspect-ratio: ${hero.width} / ${hero.height}`
-            : undefined
-        }
-      >
-        {/*
-          A portrait photo cannot fill a full-bleed band without being cropped
-          to pieces, so it is contained and the space either side is filled
-          with a blurred, darkened copy of the photo itself. Plain dark bars
-          were tried and read as a mistake; the blur reads as depth. It is the
-          same URL, so the browser has it cached already.
-        */}
-        {heroMode === 'narrow' && (
-          <img
-            src={hero.url}
-            alt=""
-            aria-hidden="true"
-            class="absolute inset-0 h-full w-full scale-110 object-cover opacity-50 blur-2xl"
-          />
+      <Fragment>
+        {heroMode === 'wide' ? (
+          <div
+            class="relative max-h-[70vh] min-h-[260px] w-full overflow-hidden bg-stone-900"
+            style={`aspect-ratio: ${hero.width} / ${hero.height}`}
+          >
+            <img
+              src={hero.url}
+              alt={hero.caption ?? place.name}
+              class="absolute inset-0 h-full w-full object-cover"
+            />
+            <PlaceHeroOverlay
+              backHref={backHref}
+              name={place.name}
+              caption={hero.caption}
+              full={true}
+            />
+          </div>
+        ) : (
+          // A portrait photo is drawn at the width of the text below it, at
+          // its own ratio, so nothing is cropped and nothing is filled in
+          // behind it — the page's own background is all that shows either
+          // side.
+          <Container width="detail">
+            <div class="relative">
+              <img
+                src={hero.url}
+                alt={hero.caption ?? place.name}
+                width={hero.width ?? undefined}
+                height={hero.height ?? undefined}
+                class="block w-full"
+              />
+              <PlaceHeroOverlay
+                backHref={backHref}
+                name={place.name}
+                caption={hero.caption}
+                full={false}
+              />
+            </div>
+          </Container>
         )}
-
-        <img
-          src={hero.url}
-          alt={hero.caption ?? place.name}
-          class:list={[
-            'absolute inset-0 h-full w-full',
-            heroMode === 'wide' ? 'object-cover' : 'object-contain',
-          ]}
-        />
-        {/* Dark at the top for the back link, heavier at the bottom for the name. */}
-        <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/40"></div>
-
-        <div class="absolute top-6 right-0 left-0">
-          <Container width="detail">
-            <a
-              href={backHref}
-              class="text-sm text-white/80 transition-colors hover:text-white"
-            >
-              &larr; All places &amp; activities
-            </a>
-          </Container>
-        </div>
-
-        <div class="absolute right-0 bottom-0 left-0 pb-8 sm:pb-12">
-          <Container width="detail">
-            <h1 class="text-3xl leading-tight font-bold text-white sm:text-5xl">
-              {place.name}
-            </h1>
-            {hero.caption && (
-              <p class="mt-2 text-sm text-white/60">{hero.caption}</p>
-            )}
-          </Container>
-        </div>
-      </div>
+      </Fragment>
     )}
 
     <Container width="detail" class="py-12">

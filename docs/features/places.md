@@ -629,24 +629,24 @@ with the entry's name over the bottom of it, the way a blog post's featured
 image does — that treatment is what makes a post's opening feel like a place
 rather than a record, and these are pages about places worth looking at.
 
-A portrait photo gets the same full-bleed band, but cannot fill it without
-being cropped to pieces, so it is contained at its own shape and the space
-either side is filled with a blurred, darkened copy of the photo itself. The
-blur reads as depth; plain dark bars read as a mistake. It costs nothing extra
-to fetch, being the same URL the browser has already cached.
+A portrait photo is drawn at the width of the text below it instead, at its own
+ratio, with the page's own background either side. Stretching it across the
+window would crop away most of the subject — the same argument that keeps the
+cards uncropped.
 
-Two earlier attempts were worse. Leaving portraits out of the convention
+Three earlier attempts were worse. Leaving portraits out of the convention
 altogether gave the page two designs depending on which way up someone held
-their phone. Shrinking the frame onto the photo instead, at text width, made a
-card floating in the middle of the page with the back link stranded above it —
-the header has to reach the top of the page to be a header at all, which means
-the back link belongs on top of the photo rather than above it.
+their phone. Shrinking the frame onto the photo, narrower than the text and
+with the back link above it, made a card floating in the middle of the page —
+a header has to reach the top of the page to be a header, which means the back
+link belongs on top of the photo. Filling the space either side with a blurred
+copy of the photo was more decoration than this page wants; the background
+being simply the background is quieter and looks deliberate.
 
-**A landscape header's height comes from the photo.** For a landscape photo the stored ratio goes on the container as `aspect-ratio`,
-clamped between 260px and 70vh, with `object-cover` handling the crop when a
-clamp bites. A portrait band is a fixed 70vh instead, since a tall photo's own
-ratio would make a header taller than the screen; the photo inside it is
-contained, so it is never cropped at all.
+**A landscape header's height comes from the photo.** The stored ratio goes on
+the container as `aspect-ratio`, clamped between 260px and 70vh, with `object-cover` handling the crop when a
+clamp bites. A portrait photo needs none of this: its width is the text
+column's and its height simply follows.
 
 A fixed height was tried first, copied from the blog hero, and panoramas paid
 for it: a band a little under 3:1 crops a 6:1 photo to half its width, which
