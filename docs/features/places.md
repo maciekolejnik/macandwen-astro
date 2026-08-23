@@ -561,13 +561,20 @@ at if that page ever slows down.
 
 | Path | Shows |
 | --- | --- |
-| `/places` | Everything the visitor may see, as a list |
-| `/places/map` | The same set, as pins |
+| `/places` | Everything the visitor may see, as pins on a map |
+| `/places/list` | The same set, as cards |
+| `/places/map` | Where the map used to live; redirects to `/places` |
 | `/places/[slug]` | One entry: details, photos, visits, and any links it has |
 | `/places/new` | The editor, empty — signed in only |
 | `/places/[slug]/edit` | The editor, loaded — owner only |
 
 All are `prerender = false`, since all read the session.
+
+The map is the default view rather than the list: a pin on a coastline says
+where somewhere is faster than a card can, and it is what people open the page
+to look at. Both views put the toggle in the same place — below the header,
+hard left, in a container of the same width — so switching does not slide the
+control out from under the pointer that just clicked it.
 
 A signed-out visitor sees public entries and a prompt to sign in. A signed-in
 one sees their own — private ones included — and the public ones, in two
@@ -646,7 +653,7 @@ what copying from a map gives you and splitting it into two boxes means
 splitting it by hand. It accepts a comma, a space, or both.
 
 Coordinates also come from a **map picker**: the editor shows the same map
-component as `/places/map`, clicking drops the pin, dragging moves it, and the
+component as `/places`, clicking drops the pin, dragging moves it, and the
 text field stays bound to it — typing moves the pin, moving the pin rewrites
 the numbers. The picker is an addition to the field rather than a replacement
 for it, which is why the field shipped first and alone: without JavaScript, or
@@ -670,7 +677,7 @@ per-view billing, and small enough to load only on the pages that use it. It is
 the one dependency this feature adds. MapLibre is the alternative and is better
 at vector tiles, but wants a tile provider with a key.
 
-`/places/map` renders the entries into the HTML server-side and Leaflet reads
+The map renders the entries into the HTML server-side and Leaflet reads
 them from there, so a shared link does not flash an empty map and the map and
 the list can never show different sets. The list and the map are two views of
 one query with a toggle between them; when filters arrive, the toggle becomes a
@@ -812,7 +819,7 @@ Each step is a mergeable change that leaves the site working.
    everything else uses — visits and links. The map picker was held back to step
    4 rather than shipped half-built: coordinates are pasted for now, into a
    field the picker will later fill.
-4. ~~**The map view.**~~ **Done.** `/places/map` and the shared
+4. ~~**The map view.**~~ **Done.** The map at `/places` and the shared
    `PlacesMap.astro`, reused by the detail page's "Getting there" and by the
    editor as a picker, plus the list/map toggle. Leaflet is the one dependency
    the feature added. The rules a test can reach live in `places-map.ts`; the

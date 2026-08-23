@@ -4,6 +4,13 @@
  * across, so that when filters arrive a filtered list becomes a filtered map
  * with no further work — that is the whole of what the toggle has to do for
  * them.
+ *
+ * The map is `/places` itself: a pin on a coastline says where somewhere is
+ * far faster than a card can, and it is what people came to look at. The list
+ * lives one click away at `/places/list`.
+ *
+ * Both pages place this identically — below the header, hard left — so the
+ * control a visitor just clicked is still under their pointer afterwards.
  */
 interface Props {
   active: 'list' | 'map';
@@ -20,14 +27,14 @@ const off = 'bg-white text-stone-700 hover:bg-stone-100';
 
 <nav class="inline-flex overflow-hidden rounded-lg border border-stone-300" aria-label="View">
   <a
-    href={`/places${search}`}
+    href={`/places/list${search}`}
     class:list={[base, active === 'list' ? on : off]}
     aria-current={active === 'list' ? 'page' : undefined}
   >
     List
   </a>
   <a
-    href={`/places/map${search}`}
+    href={`/places${search}`}
     class:list={[base, active === 'map' ? on : off]}
     aria-current={active === 'map' ? 'page' : undefined}
   >
