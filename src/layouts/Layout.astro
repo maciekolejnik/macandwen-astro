@@ -135,6 +135,8 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site ?? Astro.url.origin)
       <div class="max-w-4xl mx-auto px-4 py-8 text-center text-sm text-stone-500">
         <p>&copy; {new Date().getFullYear()} Mac &amp; Wen. All rights reserved.</p>
         <p class="mt-2">
+          <a href="/about" class="hover:text-emerald-700 transition-colors">About</a>
+          <span class="mx-2 text-stone-300">·</span>
           <a href="/privacy" class="hover:text-emerald-700 transition-colors">Privacy</a>
         </p>
       </div>

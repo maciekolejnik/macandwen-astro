@@ -1,0 +1,55 @@
+---
+import Layout from '../layouts/Layout.astro';
+
+const contact = 'macnwen@gmail.com';
+const repository = 'https://github.com/maciekolejnik/macandwen-astro';
+---
+
+<Layout
+  title="About"
+  description="What this site is, who built it, and how to ask for something to be added."
+>
+  <article class="max-w-3xl mx-auto px-4 py-16">
+    <h1 class="text-4xl font-bold text-stone-900 mb-10">About this site</h1>
+
+    <div class="prose prose-stone max-w-none
+      prose-headings:font-bold prose-headings:text-stone-900
+      prose-a:text-emerald-700 prose-a:no-underline hover:prose-a:underline">
+
+      <p>
+        We are Mac and Wen, and this is where our travelling ends up. It began
+        as somewhere to put the writing and has been growing odd little
+        travel-shaped tools ever since — packing lists that remember what you
+        actually take, a map of places worth going and things worth doing when
+        you get there. There is no roadmap. Something becomes annoying enough
+        on a trip, and a few evenings later the site does it.
+      </p>
+
+      <p>
+        None of it is hand-written, either. The whole thing is vibe coded:
+        we describe what we want, an AI writes it, and we argue with the result
+        until it behaves. That is worth admitting up front, because it explains
+        both how quickly features appear and why one occasionally does
+        something daft.
+      </p>
+
+      <h2>Want something added?</h2>
+
+      <p>
+        Please ask — it is the main thing that decides what gets built next.
+        Email <a href={`mailto:${contact}`}>{contact}</a>, or if you would
+        rather file it properly, the code is all out in the open at{' '}
+        <a href={repository} target="_blank" rel="noopener noreferrer">
+          github.com/maciekolejnik/macandwen-astro
+        </a>{' '}
+        and issues are welcome there.
+      </p>
+
+      <p>
+        The same address is the one to use if a limit is in your way, something
+        looks broken, or you would like your account and everything on it
+        removed — see <a href="/privacy">privacy</a> for what is stored.
+      </p>
+    </div>
+  </article>
+</Layout>

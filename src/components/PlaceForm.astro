@@ -436,12 +436,19 @@ const hint = 'mt-1 text-xs text-stone-500';
     </button>
 
     <p class={hint}>
-      The first one is the picture on the list.{' '}
+      The first one does double duty: it is the picture on the list and the
+      banner across the top of the page, so lead with the one worth seeing
+      twice.{' '}
       {!unlimitedPhotos && (
         <>
           Up to {MAX_PHOTOS_LOCATION} on a place and {MAX_PHOTOS_ACTIVITY} on
           something to do, within {formatBytes(MAX_UPLOAD_BYTES_PER_USER)} of
-          uploads across everything you add.{' '}
+          uploads across everything you add — if you need more room than that,
+          email{' '}
+          <a href="mailto:macnwen@gmail.com" class="underline hover:text-emerald-700">
+            macnwen@gmail.com
+          </a>{' '}
+          and we will raise it.{' '}
         </>
       )}
       Upload photos — several at once, if you like — and they are resized on
