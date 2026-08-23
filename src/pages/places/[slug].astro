@@ -52,22 +52,31 @@ const extras = place
 // Photos arrive ordered by `position`, so the first is the default picture.
 const [hero, ...morePhotos] = place?.photos ?? [];
 
-// A landscape picture becomes the page's header, the way a blog post's does:
-// full-bleed, with the name sitting over the bottom of it. A portrait one
-// stays in the flow at text width — cropping a tall photo into a wide band
-// throws away most of the subject, and letting it run full-bleed at its own
-// ratio pushes everything else off the screen.
+// The first photo becomes the page's header, the way a blog post's featured
+// image does: the entry's name sits over the bottom of it. How far it spreads
+// depends on its shape.
 //
-// The header's height comes from the photo's own ratio rather than a fixed
-// band, so a panorama stays a panorama instead of having its ends cut off.
-// It is clamped at both ends: never taller than most of the viewport, and
-// never so short that the name has nowhere to sit. `object-cover` still
-// handles the crop when a clamp bites.
-//
-// Photos uploaded before dimensions were recorded have no width or height, so
-// they take the in-flow path. That's the safe way round: a wrongly in-flow
-// photo just looks ordinary, a wrongly cropped one looks broken.
-const wideHero = Boolean(hero?.width && hero?.height && hero.width >= hero.height);
+// 'wide'   — landscape, so it runs full-bleed. The height comes from the
+//            photo's own ratio rather than a fixed band, so a panorama stays
+//            a panorama instead of having its ends cut off, clamped so it is
+//            never taller than most of the viewport nor so short that the
+//            name has nowhere to sit. `object-cover` crops when a clamp bites.
+// 'narrow' — portrait, so it stops at the width of the text. Full-bleed would
+//            make a tall photo into a wall that pushes the page off the
+//            screen, and cropping it into a wide band would throw away most
+//            of the subject. Here the height is capped instead and the width
+//            follows from it, so the photo is never cropped at all.
+// null     — no photo, or one stored before dimensions were recorded. Falls
+//            back to a plain heading with the picture below it. That is the
+//            safe way round: an in-flow photo just looks ordinary, whereas a
+//            wrongly cropped one looks broken. Such rows pick up their
+//            dimensions the next time the entry is saved.
+const heroMode: 'wide' | 'narrow' | null =
+  hero?.width && hero?.height
+    ? hero.width >= hero.height
+      ? 'wide'
+      : 'narrow'
+    : null;
 
 // The entry and whatever it is linked to, so "park at" and "starts at" are a
 // glance rather than two page loads. The entry's own pin is the focused one.
@@ -93,7 +102,7 @@ const linkCandidates = canLink ? await listVisible(user) : [];
     description={place.description ?? `${place.name} — a place worth knowing.`}
     image={place.photoUrl ?? undefined}
   >
-    {wideHero && hero && (
+    {heroMode === 'wide' && hero && (
       <div
         class="relative max-h-[70vh] min-h-[260px] w-full overflow-hidden bg-stone-900"
         style={`aspect-ratio: ${hero.width} / ${hero.height}`}
@@ -131,8 +140,45 @@ const linkCandidates = canLink ? await listVisible(user) : [];
     )}
 
     <Container width="detail" class="py-12">
-      {wideHero ? (
-        // The name and the way back are in the header above, so all that is
+      {heroMode === 'narrow' && hero && (
+        <figure class="mb-6">
+          <a
+            href={backHref}
+            class="text-sm text-stone-500 transition-colors hover:text-emerald-700"
+          >
+            &larr; All places &amp; activities
+          </a>
+
+          <!--
+            `w-fit` shrinks the frame onto the photo, so the name is laid over
+            the picture and not over a band of empty space beside it. The cap
+            is on the height, and the width follows from it, which is what
+            keeps a portrait uncropped.
+          -->
+          <div class="relative mx-auto mt-4 w-fit max-w-full overflow-hidden rounded-2xl bg-stone-900">
+            <img
+              src={hero.url}
+              alt={hero.caption ?? place.name}
+              width={hero.width ?? undefined}
+              height={hero.height ?? undefined}
+              class="block max-h-[70vh] w-auto max-w-full"
+            />
+            <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-5 pt-20 pb-5">
+              <h1 class="text-2xl leading-tight font-bold text-white sm:text-3xl">
+                {place.name}
+              </h1>
+              {hero.caption && (
+                <figcaption class="mt-2 text-xs text-white/60">
+                  {hero.caption}
+                </figcaption>
+              )}
+            </div>
+          </div>
+        </figure>
+      )}
+
+      {heroMode ? (
+        // The name and the way back are part of the header, so all that is
         // left of this row is the owner's controls.
         place.isOwn && (
           <div class="mb-4 flex items-center justify-end gap-2">
@@ -199,19 +245,16 @@ const linkCandidates = canLink ? await listVisible(user) : [];
       </p>
 
       <!--
-        A portrait first photo stays here, in the flow at text width and at its
-        own aspect ratio. A landscape one has already been used as the header
-        above, so this is skipped.
+        Only reached when the photo's dimensions are unknown, so its shape
+        cannot be trusted enough to build a header out of. Shown here at its
+        own aspect ratio instead, which is how every photo on the page looked
+        before headers existed.
 
         A carousel was tried and removed: a panorama and a portrait in one
         strip forced either a crop or a letterbox, and neither is worth the
         interaction. The rest go in a section further down.
-
-        The measured `width`/`height` are emitted to reserve the box before the
-        photo arrives. `w-full` still governs the drawn size; the pair is only
-        there to state the ratio.
       -->
-      {hero && !wideHero && (
+      {hero && !heroMode && (
         <figure class="mt-6">
           <img
             src={hero.url}

@@ -624,31 +624,40 @@ badges directly beneath it already did.
 aspect ratio under the title, and the others go in a Photos section further
 down, in columns so the ragged heights do not leave gaps.
 
-**A landscape first photo becomes the header, a portrait one does not.** When
-the picture is wider than it is tall it runs full-bleed with the entry's name
-over the bottom of it, the way a blog post's featured image does — that
+**The first photo becomes the page's header.** A landscape one runs full-bleed,
+with the entry's name over the bottom of it, the way a blog post's featured
+image does — that
 treatment is what makes a post's opening feel like a place rather than a
 record, and these are pages about places worth looking at.
 
-A portrait photo is left alone in the flow at text width. Cropping a tall photo
-into a wide band throws away most of the subject, which is the same argument
-that keeps cards uncropped; and letting it run full-bleed at its own ratio
-turns the header into a wall that pushes everything else off the screen.
+A portrait photo gets the same treatment, but stops at the width of the text.
+Running it full-bleed would turn the header into a wall that pushes the rest of
+the page off the screen, and cropping it into a wide band would throw away most
+of the subject — the same argument that keeps the cards uncropped. Its frame
+shrinks onto the photo so the name lies over the picture rather than over empty
+space beside it.
 
-**The header's height comes from the photo, not from a fixed band.** The stored
-ratio is put on the container as `aspect-ratio`, clamped between 260px and
-70vh, with `object-cover` still handling the crop when a clamp bites.
+An earlier attempt left portraits out of the convention altogether, with the
+heading above the photo in the old layout. That read as two different designs
+depending on which way up someone held their phone. Narrowing the header is the
+smaller difference and keeps one idea.
+
+**The header's height comes from the photo, not from a fixed band.** For a
+landscape photo the stored ratio goes on the container as `aspect-ratio`,
+clamped between 260px and 70vh, with `object-cover` handling the crop when a
+clamp bites. For a portrait one the cap is on the height alone and the width
+follows from it, so it is never cropped at all.
 
 A fixed height was tried first, copied from the blog hero, and panoramas paid
 for it: a band a little under 3:1 crops a 6:1 photo to half its width, which
 is precisely the sweep that made someone take a panorama. Letting the box
 follow the photo means a panorama stays a panorama. The upper clamp is what a
 full-bleed header costs — a 3:2 photo across a wide window would be taller than
-the screen — so ordinary photos still crop vertically, as they did before.
+the screen — so ordinary landscape photos still crop vertically.
 
 Both decisions rest on the stored `width` and `height`, so a photo saved
-before those columns existed takes the in-flow path. That is the safe way
-round — a photo that stays in the flow when it could have been a header just
+before those columns existed gets no header at all: the heading goes above it
+in the old layout. That is the safe way round — a photo shown plainly just
 looks ordinary, whereas a wrongly cropped one looks broken. Such rows pick up
 their dimensions the next time the entry is saved, and the page changes then.
 
