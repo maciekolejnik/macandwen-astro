@@ -9,7 +9,9 @@ This document is the design and the plan. It is written before the code, so
 everything below is a decision with its reasoning attached rather than a
 description of what exists.
 
-Status: **Scoping.** Nothing has been built yet.
+Status: **Built.** The collection, both routes, the nav menu and three starter
+tips have landed. Everything under [Future deliverables](#future-deliverables)
+remains outstanding.
 
 **The guiding constraint is that we do not yet know what a tip looks like.** We
 have an idea of the first few and no idea of the tenth. So the design below is
@@ -118,6 +120,12 @@ a **single-column list of compact rows** rather than the blog's image-led grid:
 title, summary, tags, date, with a small thumbnail on the left only when one
 exists. A row without a thumbnail is a shorter row, not a hole.
 
+The same problem reaches the detail page, where the blog's full-bleed hero has
+nothing to show for an image-free tip. So the hero is conditional: with an image
+the page opens on the blog's hero over a transparent header, and without one it
+opens on a plain heading and a back link. Two layouts is less code than one
+layout with a convincing placeholder.
+
 ## Navigation
 
 This is the fourth section, and the nav bar is already at its limit: on a narrow
@@ -157,14 +165,18 @@ being browsable.
 
 ## Plan
 
+All five steps have landed.
+
 1. The `tips` collection in `src/content.config.ts`.
-2. The nav change: hamburger below `sm`, shortened labels. Independent of the
-   content, and worth landing first so the fifth item has somewhere to go.
+2. The nav change: hamburger below `sm`, shortened labels. The section links
+   and social icons are now declared once in `Layout.astro` and rendered twice
+   — inline above `sm`, in the panel below it — so a sixth section is one edit.
 3. `/tips` index and a `TipCard` component.
 4. `/tips/[slug]` detail page.
-5. Three or four real tips, chosen to be genuinely different from each other —
-   one app, one product, one setup write-up — because that is what tests whether
-   the thin schema holds.
+5. Three real tips, chosen to be genuinely different from each other — one app
+   (`link`, no image), one product (no `link`, no image), one setup write-up
+   (image, no `link`) — because that is what tests whether the thin schema
+   holds. It did: nothing wanted a field that is not there.
 
 ## Testing
 
