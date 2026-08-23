@@ -1,12 +1,15 @@
 ---
+import Container from '../../../components/Container.astro';
 import Layout from '../../../layouts/Layout.astro';
 import PlaceForm from '../../../components/PlaceForm.astro';
+import { indexHref } from '../../../lib/places-view';
 import { getBySlug, isAdmin } from '../../../lib/db/places';
 
 // Reads the session, so it cannot be prerendered.
 export const prerender = false;
 
 const user = Astro.locals.user;
+const backHref = indexHref(Astro.cookies);
 
 if (!user) {
   return Astro.redirect(`/login?redirectTo=/places/${Astro.params.slug}/edit`);
@@ -25,7 +28,7 @@ if (!editable) {
 
 {editable ? (
 <Layout title={`Edit ${editable.name}`}>
-  <div class="mx-auto max-w-2xl px-4 py-12">
+  <Container width="detail" class="py-12">
     <a
       href={`/places/${editable.slug}`}
       class="text-sm text-stone-500 transition-colors hover:text-emerald-700"
@@ -40,21 +43,21 @@ if (!editable) {
       canPublish={isAdmin(user)}
       unlimitedPhotos={isAdmin(user)}
     />
-  </div>
+  </Container>
 </Layout>
 ) : (
 <Layout title="Not found">
-  <div class="mx-auto max-w-2xl px-4 py-20 text-center">
+  <Container width="detail" class="py-20 text-center">
     <h1 class="text-3xl font-bold text-stone-900">Not found</h1>
     <p class="mt-3 text-stone-600">
       It may have been deleted, or it may not be yours to edit.
     </p>
     <a
-      href="/places"
+      href={backHref}
       class="mt-8 inline-block rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-100"
     >
       Places &amp; activities
     </a>
-  </div>
+  </Container>
 </Layout>
 )}
