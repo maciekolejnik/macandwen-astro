@@ -54,6 +54,20 @@ anything that does not come through the editor.
 wrote, so `entry_photo.width`/`height` are filled without loading the photo back
 — see the photo dimensions section of `places.md` for why those columns exist.
 
+**A batch is uploaded one at a time.** The file input takes a multiple
+selection — coming back from a trip with thirty photos and adding them one
+click at a time is thirty rounds of the same four gestures — and the first file
+fills the row whose Upload button was pressed while the rest each get a row of
+their own.
+
+They then upload sequentially, not in parallel. The resize is canvas and wasm
+work on the main thread, so twenty concurrent decodes would lock the tab for
+the length of the whole batch and finish no sooner; one at a time also lets
+each row's status line describe what is actually happening. A file that fails
+marks its own row and the batch carries on, because losing twenty-nine good
+photos to one corrupt one would be a poor trade. Anything over the per-entry
+cap is refused before it is sent rather than at the end of a long upload.
+
 ## Keys
 
 ```

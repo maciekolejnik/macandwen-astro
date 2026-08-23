@@ -444,8 +444,8 @@ const hint = 'mt-1 text-xs text-stone-500';
           uploads across everything you add.{' '}
         </>
       )}
-      Upload a photo and it is resized on your device before it is sent; paste a
-      link and it is used as it is.
+      Upload photos — several at once, if you like — and they are resized on
+      your device before they are sent; paste a link and it is used as it is.
     </p>
   </fieldset>
 
@@ -846,6 +846,47 @@ const hint = 'mt-1 text-xs text-stone-500';
       }
     };
 
+    /**
+     * Spreads a batch of picked files across rows: the first lands in the row
+     * whose Upload button was pressed, and every other one gets a row of its
+     * own. Someone back from a trip has thirty photos to add, and doing that a
+     * click at a time is thirty rounds of the same four gestures.
+     *
+     * Sequential rather than `Promise.all`, deliberately. Resizing is canvas
+     * and — for HEIC — wasm work on the main thread, so twenty at once would
+     * lock the tab solid for the length of the whole batch and finish no
+     * sooner. One at a time also means each row's status line is telling the
+     * truth about what is happening right now.
+     *
+     * A file that fails takes its own row down with it and nothing else: the
+     * row keeps its message, and the rest of the batch carries on. Losing
+     * twenty-nine good photos to one corrupt one would be a poor trade.
+     */
+    const uploadAll = async (first: HTMLElement, files: File[]) => {
+      // The cap is counted against rows, not files, because the rows already
+      // present — pasted links included — are what the server will be asked to
+      // save. Anything over it is refused here rather than at the far end of a
+      // long upload.
+      const room = photoLimit() - photoRows().length + 1;
+      const accepted = files.slice(0, Math.max(room, 0));
+      const dropped = files.length - accepted.length;
+
+      const targets = [first, ...accepted.slice(1).map(() => addRow(false))];
+
+      for (const [index, file] of accepted.entries()) {
+        await upload(targets[index], file);
+      }
+
+      if (dropped > 0) {
+        say(
+          first,
+          `Only ${accepted.length} would fit — ${dropped} ${
+            dropped === 1 ? 'photo was' : 'photos were'
+          } left out.`,
+        );
+      }
+    };
+
     // Measuring as the URL is typed rather than only on save, so the request
     // overlaps with the rest of the form being filled in and submitting is
     // still instant. `change` rather than `input`: a URL is not worth loading
@@ -861,17 +902,17 @@ const hint = 'mt-1 text-xs text-stone-500';
       if (row) preview(row, url);
     });
 
-    // Picking a file is the other half of the same listener: `change` is what
+    // Picking files is the other half of the same listener: `change` is what
     // a file input fires too.
     rows.addEventListener('change', (event) => {
       const field = event.target as HTMLInputElement;
       if (!field.matches('[data-photo-file]')) return;
 
       const row = field.closest<HTMLLIElement>('[data-photo-row]');
-      const file = field.files?.[0];
-      if (row && file) void upload(row, file);
+      const files = Array.from(field.files ?? []);
       // Cleared so choosing the same file again still fires a change.
       field.value = '';
+      if (row && files.length) void uploadAll(row, files);
     });
 
     paint();
