@@ -287,8 +287,23 @@ describe('trips: creating', () => {
     expect(await getBySlug(second.slug, owner)).not.toBeNull();
   });
 
-  it('refuses an event pointing at somebody else’s private place', async () => {
+  it('splits a long timeline across statements rather than one oversized insert', async () => {
     const owner = await signedInUser();
+    // An event row binds nine variables against D1's cap of a hundred, so a
+    // timeline past eleven days must be spread over several statements.
+    const events = Array.from({ length: 30 }, (_, i) => ({
+      kind: 'note' as const,
+      title: `Day ${i + 1}`,
+      startDate: `2025-06-${String(i + 1).padStart(2, '0')}`,
+    }));
+
+    const { id } = await create(owner, { title: 'Long trip', events });
+
+    const trip = await getById(id, owner);
+    expect(trip!.events).toHaveLength(30);
+  });
+
+  it('refuses an event pointing at somebody else’s private place', async () => {    const owner = await signedInUser();
     const stranger = await signedInUser();
     const secret = await createPlace(stranger, {
       name: 'Secret spot',
@@ -400,8 +415,19 @@ describe('trips: packing lists', () => {
     expect(await setPacked(mine.id, stove.id, owner, true)).toBe(false);
   });
 
-  it('keeps ticks when the trip itself is edited', async () => {
+  it('splits a long import across statements rather than one oversized insert', async () => {
     const owner = await signedInUser();
+    // D1 caps a statement at 100 bound variables and a packing row binds six,
+    // so anything past sixteen rows must land in a second statement.
+    const items = Array.from({ length: 40 }, (_, i) => `Item ${i + 1}`);
+
+    const { id } = await create(owner, { title: 'Long list', packing: { items } });
+
+    const trip = await getById(id, owner);
+    expect(trip!.packing.map((item) => item.text)).toEqual(items);
+  });
+
+  it('keeps ticks when the trip itself is edited', async () => {    const owner = await signedInUser();
     const { id } = await create(owner, {
       title: 'Trip',
       packing: { items: ['Tent'] },

@@ -674,11 +674,24 @@ async function uniqueSlug(title: string): Promise<string> {
 /* ------------------------------------------------------------------ writes */
 
 /**
- * D1 caps a statement's bound variables, so rows go in batched — the same
- * ceiling and the same reasoning as `db/packing-lists.ts`.
+ * D1 caps a statement at 100 bound variables, and a multi-row insert binds one
+ * per column per row — the same ceiling and the same reasoning as
+ * `db/packing-lists.ts`.
+ *
+ * The size is derived from the width rather than written down, because a
+ * hand-picked number silently goes over the cap the next time a column is
+ * added to the table, and only for inserts long enough to reach a second row's
+ * worth of overflow.
  */
-const EVENTS_PER_INSERT = 12;
-const ITEMS_PER_INSERT = 25;
+const MAX_BOUND_VARIABLES = 100;
+
+const rowsPerInsert = (columns: number) =>
+  Math.max(1, Math.floor(MAX_BOUND_VARIABLES / columns));
+
+// id, tripId, entryId, title, note, kind, startDate, endDate, position.
+const EVENTS_PER_INSERT = rowsPerInsert(9);
+// id, tripId, text, sourceListId, position, packed.
+const ITEMS_PER_INSERT = rowsPerInsert(6);
 
 function chunked<T>(values: T[], size: number): T[][] {
   const chunks: T[][] = [];
