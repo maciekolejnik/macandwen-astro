@@ -1,0 +1,45 @@
+---
+import AttributeRow from './AttributeRow.astro';
+import { MAX_ATTRIBUTES } from '../lib/places-constants';
+
+interface Props {
+  /** Which half of the entry these belong to; the script keys off it. */
+  scope: 'location' | 'activity';
+  attributes?: Record<string, string> | null;
+  hint: string;
+}
+
+const { scope, attributes, hint } = Astro.props;
+
+const rows = Object.entries(attributes ?? {});
+---
+
+<!--
+  The escape hatch for everything the fixed fields do not have a box for: a via
+  ferrata's grade, the length of a cable, whether you need a wetsuit. Free-form
+  on purpose — a column per idea would never finish, and these are read by
+  people rather than filtered on.
+-->
+<div class="mt-4" data-attributes={scope}>
+  <span class="text-sm font-medium text-stone-700">Anything else</span>
+
+  <ul class="mt-2 space-y-2" data-attribute-rows>
+    {rows.map(([name, value]) => <AttributeRow name={name} value={value} />)}
+  </ul>
+
+  <template data-attribute-template>
+    <AttributeRow />
+  </template>
+
+  <button
+    type="button"
+    data-add-attribute
+    class="mt-2 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm text-stone-700 transition-colors hover:bg-stone-100 disabled:opacity-50"
+  >
+    Add a detail
+  </button>
+
+  <p class="mt-1 text-xs text-stone-500">
+    {hint} Up to {MAX_ATTRIBUTES}; rows left half-empty are dropped.
+  </p>
+</div>

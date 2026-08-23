@@ -1,0 +1,49 @@
+---
+import {
+  ATTRIBUTE_KEY_MAX_LENGTH,
+  ATTRIBUTE_VALUE_MAX_LENGTH,
+} from '../lib/places-constants';
+
+interface Props {
+  /** Not `key`: that is the one prop name a component cannot have. */
+  name?: string;
+  value?: string;
+}
+
+const { name = '', value = '' } = Astro.props;
+
+const box =
+  'w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 outline-none transition-colors focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500';
+---
+
+<!--
+  One extra detail. Rendered by the server for a detail that already exists and
+  put inside a <template> for the client script to clone, the same arrangement
+  as PhotoRow — the markup lives once rather than twice in two languages.
+-->
+<li class="flex items-center gap-2" data-attribute-row>
+  <input
+    type="text"
+    value={name}
+    maxlength={ATTRIBUTE_KEY_MAX_LENGTH}
+    placeholder="Grade"
+    data-attribute-key
+    class={`${box} sm:w-1/3`}
+  />
+  <input
+    type="text"
+    value={value}
+    maxlength={ATTRIBUTE_VALUE_MAX_LENGTH}
+    placeholder="K3"
+    data-attribute-value
+    class={box}
+  />
+  <button
+    type="button"
+    data-remove-attribute
+    aria-label="Remove this detail"
+    class="shrink-0 rounded-lg border border-stone-300 bg-white px-2 py-2 text-stone-500 transition-colors hover:bg-red-50 hover:text-red-600"
+  >
+    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+  </button>
+</li>
