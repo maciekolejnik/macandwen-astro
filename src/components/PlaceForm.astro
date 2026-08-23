@@ -739,17 +739,50 @@ const hint = 'mt-1 text-xs text-stone-500';
     };
 
     /**
+     * Hands back a decoded bitmap, whatever the browser thinks of the format.
+     *
+     * Everything except Safari is missing a HEIC decoder, and there is no way
+     * to ask a browser whether it has one short of trying, so this tries: a
+     * file the browser handles costs nothing extra, and only when the decode
+     * fails is `heic-to` — libheif compiled to wasm, and three megabytes of
+     * it — fetched to do the work in software.
+     *
+     * The import is dynamic for exactly that reason. Safari users, and anyone
+     * uploading a JPEG, never download the decoder at all; it arrives as its
+     * own chunk the first time somebody actually needs it. The intermediate is
+     * JPEG at high quality rather than PNG because libheif hands back raw
+     * pixels either way and a lossless PNG of a twelve-megapixel photo is
+     * large enough to be worth avoiding, while this is re-encoded to WebP a
+     * moment later regardless.
+     */
+    const bitmapOf = async (file: File, onSoftwareDecode: () => void) => {
+      try {
+        return await createImageBitmap(file);
+      } catch {
+        onSoftwareDecode();
+        const { heicTo } = await import('heic-to');
+        const jpeg = await heicTo({ blob: file, type: 'image/jpeg', quality: 0.94 });
+        return await createImageBitmap(jpeg);
+      }
+    };
+
+    /**
      * Decodes the file, shrinks it to fit `MAX_UPLOAD_EDGE` and re-encodes it
      * as WebP. Returns the blob and the size it ended up, which is also the
      * measurement stored on the row — so an uploaded photo never has to be
      * downloaded again to find out what shape it is.
      *
-     * `createImageBitmap` is what refuses HEIC: Safari decodes it and desktop
-     * Chrome does not. Rather than upload something half the visitors cannot
-     * see, the failure is reported and the photo is not sent.
+     * `createImageBitmap` is what refuses HEIC: Safari decodes it and Chrome
+     * and Firefox do not. Since an iPhone shoots HEIC by default, refusing it
+     * would refuse the most likely photo anybody has, so `bitmapOf` decodes it
+     * in wasm instead.
+     *
+     * That path is slow enough to be worth admitting to — several seconds for
+     * a large photo, on the main thread — hence the callback, which the caller
+     * uses to say so rather than leave the row looking stuck.
      */
-    const resize = async (file: File) => {
-      const source = await createImageBitmap(file);
+    const resize = async (file: File, onSoftwareDecode: () => void) => {
+      const source = await bitmapOf(file, onSoftwareDecode);
       const scale = Math.min(1, MAX_UPLOAD_EDGE / Math.max(source.width, source.height));
       const width = Math.round(source.width * scale);
       const height = Math.round(source.height * scale);
@@ -776,7 +809,9 @@ const hint = 'mt-1 text-xs text-stone-500';
       say(row, 'Preparing…');
 
       try {
-        const { blob, width, height } = await resize(file);
+        const { blob, width, height } = await resize(file, () =>
+          say(row, 'Converting from HEIC — this can take a few seconds…'),
+        );
 
         say(row, 'Uploading…');
         const response = await fetch('/api/uploads', {

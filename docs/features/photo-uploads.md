@@ -32,11 +32,23 @@ as a smaller object, and it means the Worker never handles a large file.
 The alternatives were worse: `sharp` is native and does not run on Workers, and
 Cloudflare Images is a paid product for a problem this size.
 
-**`createImageBitmap` is also the format check.** HEIC is the one that bites —
-Safari decodes it, desktop Chrome does not. A browser that cannot decode the
-file says so, and nothing is uploaded, rather than storing a photo that some
-visitors would simply not be able to see. The server's allowlist (WebP, JPEG,
-PNG, AVIF) is the backstop for anything that does not come through the editor.
+**HEIC is decoded in wasm when the browser will not.** An iPhone shoots HEIC by
+default, so it is the most likely photo anyone has, and only Safari can decode
+it — Chrome and Firefox have no HEIC support at all and are not adding any.
+`createImageBitmap` is the test: if it throws, `heic-to` (libheif compiled to
+wasm) is imported dynamically, the file is decoded to a JPEG in software, and
+the resize proceeds as normal.
+
+The import is dynamic because the bundle is about 3 MB with the wasm inlined.
+Nobody pays for it up front: Safari users and anyone uploading a JPEG never
+fetch the chunk. Decoding in software takes a few seconds for a large photo and
+runs on the main thread, so the row says what is happening while it does. If
+that ever becomes a problem the decode moves to a worker; it is not worth the
+plumbing for one photo at a time.
+
+Whatever comes out is still re-encoded to WebP, so nothing HEIC-shaped reaches
+the bucket. The server's allowlist (WebP, JPEG, PNG, AVIF) is the backstop for
+anything that does not come through the editor.
 
 **The resize is also the measurement.** The canvas knows the dimensions it just
 wrote, so `entry_photo.width`/`height` are filled without loading the photo back

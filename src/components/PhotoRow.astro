@@ -71,10 +71,14 @@ const { url = '', caption = '', width = null, height = null } = Astro.props;
   <div class="mt-2 flex items-center gap-2">
     <!-- Hidden and driven by the button beside it: the native control's
          "No file chosen" says nothing useful once the URL field shows the
-         result, and it cannot be styled to sit with the rest of the form. -->
+         result, and it cannot be styled to sit with the rest of the form.
+
+         The HEIC extensions are spelled out because a browser with no HEIC
+         decoder does not consider .heic to be `image/*`, and would grey out
+         the very files an iPhone produces. -->
     <input
       type="file"
-      accept="image/*"
+      accept="image/*,.heic,.heif"
       data-photo-file
       class="hidden"
     />
