@@ -27,9 +27,14 @@ interface Props {
   place?: PlaceDetail;
   /** Only an admin may publish, so the control is only rendered for one. */
   canPublish?: boolean;
+  /** Admins are not rationed — see `normaliseInput`. Separate from
+   * `canPublish` although both are admin-only today: publishing is editorial
+   * and the caps are about storage, and conflating them would make one of the
+   * two wrong the first time they diverge. */
+  unlimitedPhotos?: boolean;
 }
 
-const { place, canPublish = false } = Astro.props;
+const { place, canPublish = false, unlimitedPhotos = false } = Astro.props;
 
 const types = await listTypes();
 const locationTypes = types.filter((type) => type.kind === 'location');
@@ -60,6 +65,7 @@ const hint = 'mt-1 text-xs text-stone-500';
   id="place-form"
   data-place-id={place?.id}
   data-place-slug={place?.slug}
+  data-unlimited-photos={unlimitedPhotos ? 'true' : undefined}
   method="post"
   action={isEdit ? `/api/places/${place!.id}` : '/api/places'}
   class="mt-8"
@@ -430,11 +436,16 @@ const hint = 'mt-1 text-xs text-stone-500';
     </button>
 
     <p class={hint}>
-      The first one is the picture on the list. Up to {MAX_PHOTOS_LOCATION} on a
-      place and {MAX_PHOTOS_ACTIVITY} on something to do, within
-      {formatBytes(MAX_UPLOAD_BYTES_PER_USER)} of uploads across everything you
-      add. Upload a photo and it is resized on your device before it is sent;
-      paste a link and it is used as it is.
+      The first one is the picture on the list.{' '}
+      {!unlimitedPhotos && (
+        <>
+          Up to {MAX_PHOTOS_LOCATION} on a place and {MAX_PHOTOS_ACTIVITY} on
+          something to do, within {formatBytes(MAX_UPLOAD_BYTES_PER_USER)} of
+          uploads across everything you add.{' '}
+        </>
+      )}
+      Upload a photo and it is resized on your device before it is sent; paste a
+      link and it is used as it is.
     </p>
   </fieldset>
 
@@ -524,6 +535,8 @@ const hint = 'mt-1 text-xs text-stone-500';
 
   if (form && rows && addPhoto && template && save) {
     const placeId = form.dataset.placeId;
+    // Set by the server for an admin, whom the caps do not apply to.
+    const unlimitedPhotos = form.dataset.unlimitedPhotos === 'true';
     const placeSlug = form.dataset.placeSlug;
 
     const name = el<HTMLInputElement>('place-name')!;
@@ -625,7 +638,8 @@ const hint = 'mt-1 text-xs text-stone-500';
 
     /** A route is allowed more photos than a place, so the ceiling moves when
      * the checkboxes do. */
-    const photoLimit = () => maxPhotosFor(currentKind());
+    const photoLimit = () =>
+      unlimitedPhotos ? Infinity : maxPhotosFor(currentKind());
 
     /** The ends have nowhere to move to, and only the first photo is the one
      * that gets used as the picture — so it is worth saying which that is. */

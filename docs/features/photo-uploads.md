@@ -74,6 +74,23 @@ so the ceilings are stated rather than left to good manners.
 | One upload | 10 MB | Thirty times what the resize produces — the ceiling that stops a session cookie being a way to fill a bucket, not a quality limit |
 | Per person, total | 100 MB | Several hundred photos at the size the resize produces |
 
+Every row above except the per-upload cap is waived for admins — see below.
+
+**None of the per-person limits apply to an admin** — not the photo caps and
+not the storage quota. They exist to stop one entry becoming somebody's photo
+album and to keep the site's storage bill from being any one user's to spend,
+and the person who owns the site is not one of the parties they protect anyone
+from. The editor drops the caps too, so the Add button never runs out and the
+hint does not quote numbers that do not apply.
+
+Two things still hold for an admin: the 10 MB per-upload cap, which is about not
+streaming half a gigabyte through a Worker rather than about rationing, and
+every correctness rule on a photo — scheme, length, dimensions. The exemption is
+from rationing, not from validity. It is also deliberately separate from
+`canPublish` in the editor, although both are admin-only today: publishing is
+editorial and the caps are about storage, and one flag for both would be wrong
+the first time they diverge.
+
 The per-entry caps are enforced in `normaliseInput`, not only in the editor: the
 API is a public surface, and this is the limit that stops one entry becoming
 somebody's photo album. Raising the activity cap to fifty is also what forced

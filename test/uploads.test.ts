@@ -152,6 +152,44 @@ describe('POST /api/uploads', () => {
   });
 });
 
+describe('who the quota applies to', () => {
+  it('lets an admin past it', async () => {
+    const admin = await signedInUser({ role: 'admin' });
+    await env.DB.prepare(
+      `INSERT INTO upload (key, user_id, bytes, content_type, created_at)
+       VALUES (?, ?, ?, 'image/webp', ?)`,
+    )
+      .bind(
+        `${UPLOAD_PREFIX}${admin.id}/history.webp`,
+        admin.id,
+        MAX_UPLOAD_BYTES_PER_USER,
+        Date.now(),
+      )
+      .run();
+
+    const { status, body } = await upload(bytes(1024), {
+      cookie: admin.headers.cookie,
+    });
+
+    expect(status).toBe(201);
+    // "How much is left" is not a question their upload has an answer to.
+    expect(body.remaining).toBeNull();
+  });
+
+  it('still refuses a single oversized upload from an admin', async () => {
+    const admin = await signedInUser({ role: 'admin' });
+
+    // That cap is about not streaming half a gigabyte through a Worker, which
+    // is as true for an admin as for anyone.
+    const { status } = await upload(bytes(64), {
+      cookie: admin.headers.cookie,
+      contentLength: String(MAX_UPLOAD_BYTES + 1),
+    });
+
+    expect(status).toBe(413);
+  });
+});
+
 describe('what happens to the object when the photo goes', () => {
   it('deletes the object when an edit drops the photo', async () => {
     const user = await signedInUser();

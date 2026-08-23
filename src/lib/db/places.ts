@@ -845,7 +845,21 @@ function rating(value: number | null | undefined): number | null {
   return value;
 }
 
-export function normaliseInput(input: PlaceInput): NormalisedInput {
+/**
+ * The photo cap is the one rule with an exception. It exists to stop an entry
+ * becoming somebody's photo album and to keep the site's storage bill
+ * somebody's rather than everybody's — neither of which is an argument against
+ * the person who owns the site. An admin is not a user with extra privileges
+ * here so much as the party the limit is protecting *from* other people.
+ *
+ * Everything else in this function still applies: an admin's photo link is
+ * checked for scheme and length like anyone's, because those are correctness,
+ * not rationing.
+ */
+export function normaliseInput(
+  input: PlaceInput,
+  { unlimitedPhotos = false }: { unlimitedPhotos?: boolean } = {},
+): NormalisedInput {
   const name = input.name?.trim() ?? '';
   if (!name) invalid('This needs a name');
   if (name.length > NAME_MAX_LENGTH) {
@@ -908,7 +922,7 @@ export function normaliseInput(input: PlaceInput): NormalisedInput {
   // is a public surface, and this is the limit that stops one entry becoming
   // somebody's photo album.
   const photoLimit = maxPhotosFor(kind);
-  if (photos.length > photoLimit) {
+  if (!unlimitedPhotos && photos.length > photoLimit) {
     invalid(
       kind === 'location'
         ? `At most ${photoLimit} photos on a place`
@@ -1086,7 +1100,7 @@ export async function create(
 ): Promise<{ id: string; slug: string }> {
   if (!viewer?.id) invalid('Sign in to add a place');
 
-  const normalised = normaliseInput(input);
+  const normalised = normaliseInput(input, { unlimitedPhotos: isAdmin(viewer) });
   await assertTypes(normalised);
 
   const id = crypto.randomUUID();
@@ -1137,7 +1151,7 @@ export async function update(
   viewer: Viewer,
   input: PlaceInput,
 ): Promise<boolean> {
-  const normalised = normaliseInput(input);
+  const normalised = normaliseInput(input, { unlimitedPhotos: isAdmin(viewer) });
   await assertTypes(normalised);
 
   const db = getDb();

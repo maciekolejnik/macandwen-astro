@@ -7,6 +7,7 @@ import {
   storeUpload,
 } from '../../lib/media';
 import { formatBytes } from '../../lib/places-constants';
+import { isAdmin } from '../../lib/db/places';
 
 export const prerender = false;
 
@@ -53,8 +54,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
   // and deliberately left that way. Serialising them would need a lock for a
   // one-person-at-a-time form, and the worst case is a few hundred kilobytes
   // over a hundred-megabyte line.
+  //
+  // Not applied to an admin. The quota rations the site's storage between its
+  // users; the person who pays for it is not one of the parties it is
+  // protecting anyone from. The per-upload size cap still holds, since that
+  // one is about not streaming half a gigabyte through a Worker.
+  const unlimited = isAdmin(locals.user);
   const quota = await quotaFor(locals.user.id);
-  if (body.byteLength > quota.remaining) {
+  if (!unlimited && body.byteLength > quota.remaining) {
     return error(
       507,
       `That would go over your ${formatBytes(quota.limit)} of photo storage. ` +
@@ -64,5 +71,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const url = await storeUpload(locals.user.id, body, contentType);
 
-  return json({ url, remaining: quota.remaining - body.byteLength }, 201);
+  // Null rather than a negative number for an admin, since "how much is left"
+  // is not a question their upload has an answer to.
+  return json(
+    { url, remaining: unlimited ? null : quota.remaining - body.byteLength },
+    201,
+  );
 };

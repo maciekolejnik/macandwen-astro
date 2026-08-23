@@ -426,8 +426,8 @@ model, and stayed the whole model when uploads arrived: the site's pictures live
 in the `macandwen` R2 bucket behind `media.macandwen.com`, so an uploaded photo
 and a pasted link are the same column and nothing downstream can tell them
 apart. Uploading fills this in — see `photo-uploads.md`, including the caps of
-twenty photos on a place and fifty on something to do, and what deletes the
-object when the row goes.
+twenty photos on a place and fifty on something to do, who they do not apply to,
+and what deletes the object when the row goes.
 
 **Position 0 is the entry's default picture**, and carries real weight: it is
 the card image on the list, the first frame of the carousel and the share
