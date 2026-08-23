@@ -834,8 +834,13 @@ const hint = 'mt-1 text-xs text-stone-500';
         measurements.set(payload.url, Promise.resolve({ width, height }));
         preview(row, payload.url);
         say(row, '');
-      } catch {
-        say(row, 'That file could not be read. JPEG, PNG or WebP work best.');
+      } catch (error) {
+        // The message is deliberately vague — a visitor cannot act on a wasm
+        // fault — but the console gets the real thing, because "could not be
+        // read" covers everything from a corrupt file to a decoder that
+        // failed to load, and those want telling apart.
+        console.error('Photo upload failed', error);
+        say(row, 'That file could not be read. Try a JPEG, PNG or WebP.');
       } finally {
         button.disabled = false;
       }
