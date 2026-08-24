@@ -2,6 +2,7 @@
 import { getCollection } from 'astro:content';
 import Layout from '../../layouts/Layout.astro';
 import TipCard from '../../components/TipCard.astro';
+import Container from '../../components/Container.astro';
 
 const tips = (await getCollection('tips'))
   .sort((a, b) => new Date(b.data.updated).getTime() - new Date(a.data.updated).getTime());
@@ -11,7 +12,7 @@ const tips = (await getCollection('tips'))
   title="Tips"
   description="Apps, gear and setups we actually use and recommend."
 >
-  <div class="max-w-3xl mx-auto px-4 py-12">
+  <Container width="reading" class="py-12">
     <h1 class="text-3xl font-bold text-stone-900">Tips</h1>
     <p class="mt-3 text-stone-600">
       The apps, gear and setups we actually use. Everything here is something we
@@ -25,5 +26,5 @@ const tips = (await getCollection('tips'))
         {tips.map(tip => <TipCard tip={tip} />)}
       </div>
     )}
-  </div>
+  </Container>
 </Layout>

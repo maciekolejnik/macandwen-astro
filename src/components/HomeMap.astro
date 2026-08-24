@@ -1,0 +1,28 @@
+---
+import PlacesMap from './PlacesMap.astro';
+import { listVisible } from '../lib/db/places';
+import { isMappable } from '../lib/places-map';
+
+/**
+ * The places map on the home page.
+ *
+ * A server island, because the map is the one thing on an otherwise static
+ * page that has to ask the database, and the home page is the last page worth
+ * making dynamic — it is the most-visited, most-cacheable thing here and it
+ * opens with a full-bleed photo that should not wait on a query.
+ *
+ * Signed in or not, this shows the same set the places page would: `listVisible`
+ * applies the visibility rules, so somebody's private entry stays private and
+ * their own pins appear for them alone.
+ *
+ * Nothing renders when there is nothing to pin. An empty map on a home page is
+ * an invitation to wonder what is broken.
+ */
+const places = (await listVisible(Astro.locals.user)).filter(isMappable);
+---
+
+{
+  places.length > 0 && (
+    <PlacesMap places={places} height="h-[24rem] sm:h-[30rem]" />
+  )
+}

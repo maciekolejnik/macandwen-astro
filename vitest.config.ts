@@ -27,8 +27,15 @@ export default defineConfig({
               compatibilityDate: '2026-06-27',
               compatibilityFlags: ['global_fetch_strictly_public', 'nodejs_compat'],
               d1Databases: ['DB'],
+              // Simulated in memory, and emptied between test files like the
+              // database is — see test/setup.ts.
+              r2Buckets: ['MEDIA'],
               bindings: {
                 TEST_MIGRATIONS: migrations,
+                // Left empty on purpose, which is also how local dev runs: no
+                // domain is serving the simulated bucket, so uploads answer
+                // with a `/media/…` URL the site serves itself.
+                MEDIA_BASE_URL: '',
                 // Stand-ins for the vars and secrets the Worker is given in production.
                 BETTER_AUTH_URL: 'http://localhost:4321',
                 BETTER_AUTH_SECRET: 'test-secret-value-at-least-32-characters',

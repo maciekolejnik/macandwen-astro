@@ -1,6 +1,8 @@
 ---
+import Container from '../../components/Container.astro';
+import PlaceHeroOverlay from '../../components/PlaceHeroOverlay.astro';
 import Layout from '../../layouts/Layout.astro';
-import { getBySlug } from '../../lib/db/places';
+import { getBySlug, listVisible } from '../../lib/db/places';
 import Rating from '../../components/Rating.astro';
 import VisitEditor from '../../components/VisitEditor.astro';
 import LinkEditor from '../../components/LinkEditor.astro';
@@ -10,6 +12,7 @@ import {
   extentNote,
   factsFor,
   formatCoordinates,
+  indexHref,
   typeBadges,
 } from '../../lib/places-view';
 
@@ -17,6 +20,10 @@ import {
 export const prerender = false;
 
 const user = Astro.locals.user;
+
+// Back to the view they were last in, map or list, rather than to whichever
+// one happens to be the default.
+const backHref = indexHref(Astro.cookies);
 const place = await getBySlug(Astro.params.slug!, user);
 
 // `getBySlug` already answers `null` for a private entry the visitor cannot
@@ -46,12 +53,48 @@ const extras = place
 // Photos arrive ordered by `position`, so the first is the default picture.
 const [hero, ...morePhotos] = place?.photos ?? [];
 
+// The first photo becomes the page's header, the way a blog post's featured
+// image does: the entry's name sits over the bottom of it. How far it spreads
+// depends on its shape.
+//
+// 'wide'   — landscape, so it runs full-bleed. The height comes from the
+//            photo's own ratio rather than a fixed band, so a panorama stays
+//            a panorama instead of having its ends cut off, clamped so it is
+//            never taller than most of the viewport nor so short that the
+//            name has nowhere to sit. `object-cover` crops when a clamp bites.
+// 'narrow' — portrait, drawn at the width of the text below it and at its own
+//            ratio. Nothing is cropped and nothing is drawn behind it: the
+//            page's own background is all that shows either side. Stretching
+//            a tall photo across the window would crop away most of the
+//            subject, and filling the gap with a blurred copy of the photo
+//            was tried and was more decoration than the page wanted.
+// null     — no photo, or one stored before dimensions were recorded. Falls
+//            back to a plain heading with the picture below it. That is the
+//            safe way round: an in-flow photo just looks ordinary, whereas a
+//            wrongly cropped one looks broken. Such rows pick up their
+//            dimensions the next time the entry is saved.
+const heroMode: 'wide' | 'narrow' | null =
+  hero?.width && hero?.height
+    ? hero.width >= hero.height
+      ? 'wide'
+      : 'narrow'
+    : null;
+
 // The entry and whatever it is linked to, so "park at" and "starts at" are a
 // glance rather than two page loads. The entry's own pin is the focused one.
 const mapPlaces = place
   ? [place, ...place.links.map((link) => link.other)]
   : [];
 const hasMap = mapPlaces.some(isMappable);
+
+// Linking lives here rather than in the editor: a link is made and unmade the
+// moment you click, so it cannot ride along with the entry's save-everything
+// PATCH — and this is the page where you can see what is already linked and
+// what it is near. Only the owner gets the controls; everybody else gets the
+// list. Everything the owner can see is a possible far end, and the API checks
+// the same thing again when the link is actually made.
+const canLink = Boolean(place?.isOwn);
+const linkCandidates = canLink ? await listVisible(user) : [];
 
 ---
 
@@ -61,34 +104,112 @@ const hasMap = mapPlaces.some(isMappable);
     description={place.description ?? `${place.name} — a place worth knowing.`}
     image={place.photoUrl ?? undefined}
   >
-    <div class="mx-auto max-w-2xl px-4 py-12">
-      <a
-        href="/places"
-        class="text-sm text-stone-500 transition-colors hover:text-emerald-700"
-      >
-        &larr; All places &amp; activities
-      </a>
+    {/*
+      The header, in one of two widths. Both start at the top of the page with
+      the way back laid over the photo rather than above it — a header that
+      does not reach the top of the page reads as a card that has drifted.
+    */}
+    {heroMode && hero && (
+      <Fragment>
+        {heroMode === 'wide' ? (
+          <div
+            class="relative max-h-[70vh] min-h-[260px] w-full overflow-hidden bg-stone-900"
+            style={`aspect-ratio: ${hero.width} / ${hero.height}`}
+          >
+            <img
+              src={hero.url}
+              alt={hero.caption ?? place.name}
+              class="absolute inset-0 h-full w-full object-cover"
+            />
+            <PlaceHeroOverlay
+              backHref={backHref}
+              name={place.name}
+              caption={hero.caption}
+              full={true}
+            />
+          </div>
+        ) : (
+          // A portrait photo is drawn at the width of the text below it, at
+          // its own ratio, so nothing is cropped and nothing is filled in
+          // behind it — the page's own background is all that shows either
+          // side.
+          <Container width="detail">
+            {/*
+              Rounded, unlike the full-bleed case: a photo that stops short of
+              the window's edges is an object on the page, and square corners
+              on it read as a crop that went wrong. `overflow-hidden` takes
+              the gradient with it.
+            */}
+            <div class="relative overflow-hidden rounded-2xl">
+              <img
+                src={hero.url}
+                alt={hero.caption ?? place.name}
+                width={hero.width ?? undefined}
+                height={hero.height ?? undefined}
+                class="block w-full"
+              />
+              <PlaceHeroOverlay
+                backHref={backHref}
+                name={place.name}
+                caption={hero.caption}
+                full={false}
+              />
+            </div>
+          </Container>
+        )}
+      </Fragment>
+    )}
 
-      <div class="mt-4 flex items-start justify-between gap-4">
-        <h1 class="text-3xl font-bold text-stone-900">{place.name}</h1>
-
-        <div class="mt-1 flex shrink-0 items-center gap-2">
-          {place.isOwn && place.visibility === 'private' && (
-            <span class="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-600">
-              Private
-            </span>
-          )}
-
-          {place.isOwn && (
+    <Container width="detail" class="py-12">
+      {heroMode ? (
+        // The name and the way back are part of the header, so all that is
+        // left of this row is the owner's controls.
+        place.isOwn && (
+          <div class="mb-4 flex items-center justify-end gap-2">
+            {place.visibility === 'private' && (
+              <span class="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-600">
+                Private
+              </span>
+            )}
             <a
               href={`/places/${place.slug}/edit`}
               class="rounded-lg border border-stone-300 bg-white px-3 py-1 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-100"
             >
               Edit
             </a>
-          )}
-        </div>
-      </div>
+          </div>
+        )
+      ) : (
+        <Fragment>
+          <a
+            href={backHref}
+            class="text-sm text-stone-500 transition-colors hover:text-emerald-700"
+          >
+            &larr; All places &amp; activities
+          </a>
+
+          <div class="mt-4 flex items-start justify-between gap-4">
+            <h1 class="text-3xl font-bold text-stone-900">{place.name}</h1>
+
+            <div class="mt-1 flex shrink-0 items-center gap-2">
+              {place.isOwn && place.visibility === 'private' && (
+                <span class="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-600">
+                  Private
+                </span>
+              )}
+
+              {place.isOwn && (
+                <a
+                  href={`/places/${place.slug}/edit`}
+                  class="rounded-lg border border-stone-300 bg-white px-3 py-1 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-100"
+                >
+                  Edit
+                </a>
+              )}
+            </div>
+          </div>
+        </Fragment>
+      )}
 
       <Rating rating={place.rating} showLabel />
 
@@ -108,17 +229,16 @@ const hasMap = mapPlaces.some(isMappable);
       </p>
 
       <!--
-        The first photo is the entry's picture, shown at its own aspect ratio.
+        Only reached when the photo's dimensions are unknown, so its shape
+        cannot be trusted enough to build a header out of. Shown here at its
+        own aspect ratio instead, which is how every photo on the page looked
+        before headers existed.
+
         A carousel was tried and removed: a panorama and a portrait in one
         strip forced either a crop or a letterbox, and neither is worth the
         interaction. The rest go in a section further down.
-
-        Full width and above the fold makes this the largest layout shift on
-        the site when it loads, so the measured `width`/`height` are emitted
-        to reserve its box. `w-full` still governs the drawn size; the pair is
-        only there to state the ratio.
       -->
-      {hero && (
+      {hero && !heroMode && (
         <figure class="mt-6">
           <img
             src={hero.url}
@@ -227,10 +347,15 @@ const hasMap = mapPlaces.some(isMappable);
         </section>
       )}
 
-      <!-- Read-only here, and absent entirely when there is nothing linked:
-           editing links belongs in the editor with the rest of the entry. -->
-      {place.links.length > 0 && (
-        <LinkEditor placeId={place.id} links={place.links} candidates={[]} editable={false} />
+      <!-- Editable for the owner, a plain list for everybody else, and absent
+           entirely when there is nothing linked and nothing to be done. -->
+      {(place.links.length > 0 || canLink) && (
+        <LinkEditor
+          placeId={place.id}
+          links={place.links}
+          candidates={linkCandidates}
+          editable={canLink}
+        />
       )}
 
       <!-- Offered to anybody signed in: a visit is private to whoever wrote
@@ -250,21 +375,21 @@ const hasMap = mapPlaces.some(isMappable);
           </dl>
         </section>
       )}
-    </div>
+    </Container>
   </Layout>
 ) : (
   <Layout title="Place not found">
-    <div class="mx-auto max-w-2xl px-4 py-20 text-center">
+    <Container width="detail" class="py-20 text-center">
       <h1 class="text-3xl font-bold text-stone-900">Place not found</h1>
       <p class="mt-3 text-stone-600">
         It may have been deleted, or it may be private.
       </p>
       <a
-        href="/places"
+        href={backHref}
         class="mt-8 inline-block rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-100"
       >
         All places &amp; activities
       </a>
-    </div>
+    </Container>
   </Layout>
 )}

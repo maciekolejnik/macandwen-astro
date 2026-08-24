@@ -21,6 +21,11 @@ const { url = '', caption = '', width = null, height = null } = Astro.props;
   Order matters here in a way it does not for a packing list: the first photo is
   the entry's picture on the list and in a shared link, so the move buttons are
   the point rather than a nicety.
+
+  A photo arrives one of two ways and both end in the same place: the URL field
+  is the model, and uploading is a way of filling it in rather than a second
+  kind of photo. That is why the file input sits next to the field instead of
+  replacing it — a picture already on media.macandwen.com is still pasted.
 -->
 <li
   class="rounded-lg border border-stone-200 bg-white p-3"
@@ -61,6 +66,40 @@ const { url = '', caption = '', width = null, height = null } = Astro.props;
     >
       <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
     </button>
+  </div>
+
+  <div class="mt-2 flex items-center gap-2">
+    <!-- Hidden and driven by the button beside it: the native control's
+         "No file chosen" says nothing useful once the URL field shows the
+         result, and it cannot be styled to sit with the rest of the form.
+
+         The HEIC extensions are spelled out because a browser with no HEIC
+         decoder does not consider .heic to be `image/*`, and would grey out
+         the very files an iPhone produces. -->
+    <input
+      type="file"
+      accept="image/*,.heic,.heif"
+      multiple
+      data-photo-file
+      class="hidden"
+    />
+    <button
+      type="button"
+      data-upload-photo
+      class="shrink-0 rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 transition-colors hover:bg-stone-100 disabled:opacity-50"
+    >
+      Upload
+    </button>
+    <!-- Only ever set by the client, and only once there is something to
+         show: an empty box would claim a photo exists before one does. -->
+    <img
+      src={url || undefined}
+      alt=""
+      hidden={!url}
+      data-photo-preview
+      class="h-10 w-10 shrink-0 rounded-md border border-stone-200 bg-stone-100 object-cover"
+    />
+    <p class="text-xs text-stone-500" data-photo-status role="status"></p>
   </div>
 
   <div class="mt-2 flex items-center gap-2">

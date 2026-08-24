@@ -405,6 +405,11 @@ the lake — which, being a hybrid, is both the place and the swim without a
 second row. `parent_of` is `inside` in the other direction, so there is one
 relation rather than two names for one edge.
 
+`inside` reads as **"Inside"**, not "Part of". A cove is arguably part of a
+coastline, but a hike is not part of Montserrat — it is *in* it, and the same
+relation carries both. "Part of" also fought its own inverse: "Contains" was
+already the containment reading.
+
 **Direction matters; symmetry is handled at read time.** `near` and `related`
 are symmetric, so reading an entry's links unions both directions and flips the
 label for the ones stored backwards. Storing both directions instead would
@@ -421,11 +426,13 @@ id, entry_id → entry.id (cascade), url, caption, position,
 width, height, created_at
 ```
 
-Rows, ordered by `position`, matching `packing_list_item`. URLs only — no
-uploads and no image pipeline. The site's own pictures already live in the
-`macandwen` R2 bucket and are served from `media.macandwen.com`, so a URL
-column is enough to point at them; an upload flow can be added later without
-the schema changing.
+Rows, ordered by `position`, matching `packing_list_item`. A URL is the whole
+model, and stayed the whole model when uploads arrived: the site's pictures live
+in the `macandwen` R2 bucket behind `media.macandwen.com`, so an uploaded photo
+and a pasted link are the same column and nothing downstream can tell them
+apart. Uploading fills this in — see `photo-uploads.md`, including the caps of
+twenty photos on a place and fifty on something to do, who they do not apply to,
+and what deletes the object when the row goes.
 
 **Position 0 is the entry's default picture**, and carries real weight: it is
 the card image on the list, the first frame of the carousel and the share
@@ -554,13 +561,36 @@ at if that page ever slows down.
 
 | Path | Shows |
 | --- | --- |
-| `/places` | Everything the visitor may see, as a list |
-| `/places/map` | The same set, as pins |
+| `/places` | Everything the visitor may see, as pins on a map |
+| `/places/list` | The same set, as cards |
+| `/places/map` | Where the map used to live; redirects to `/places` |
 | `/places/[slug]` | One entry: details, photos, visits, and any links it has |
 | `/places/new` | The editor, empty — signed in only |
 | `/places/[slug]/edit` | The editor, loaded — owner only |
 
 All are `prerender = false`, since all read the session.
+
+Which of the two you were last on is kept in a `places_view` cookie, so the
+back link on an entry returns you there rather than to the default. A cookie
+rather than a `?from=` on every link: the parameter would have to be threaded
+through the cards, the map's popups and every other route into a detail page,
+would ride along into anything shared from the address bar, and would still be
+missing for somebody arriving from a search result. Unset or unrecognised means
+the map. See `rememberView`/`indexHref` in `places-view.ts`.
+
+The same map also opens the home page, above the recent posts, as a server
+island (`HomeMap.astro`). The home page is the most cacheable thing here and
+starts with a full-bleed photo, so it stays prerendered and only the map defers
+to the Worker; the fallback is a box of the same height, so nothing below it
+jumps when the pins land. `PlacesMap` mounts late-arriving containers through a
+`MutationObserver` for exactly this reason. Nothing renders when there is
+nothing to pin.
+
+The map is the default view rather than the list: a pin on a coastline says
+where somewhere is faster than a card can, and it is what people open the page
+to look at. Both views put the toggle in the same place — below the header,
+hard left, in a container of the same width — so switching does not slide the
+control out from under the pointer that just clicked it.
 
 A signed-out visitor sees public entries and a prompt to sign in. A signed-in
 one sees their own — private ones included — and the public ones, in two
@@ -594,6 +624,43 @@ badges directly beneath it already did.
 aspect ratio under the title, and the others go in a Photos section further
 down, in columns so the ragged heights do not leave gaps.
 
+**The first photo becomes the page's header.** A landscape one runs full-bleed,
+with the entry's name over the bottom of it, the way a blog post's featured
+image does — that treatment is what makes a post's opening feel like a place
+rather than a record, and these are pages about places worth looking at.
+
+A portrait photo is drawn at the width of the text below it instead, at its own
+ratio, with the page's own background either side. Stretching it across the
+window would crop away most of the subject — the same argument that keeps the
+cards uncropped.
+
+Three earlier attempts were worse. Leaving portraits out of the convention
+altogether gave the page two designs depending on which way up someone held
+their phone. Shrinking the frame onto the photo, narrower than the text and
+with the back link above it, made a card floating in the middle of the page —
+a header has to reach the top of the page to be a header, which means the back
+link belongs on top of the photo. Filling the space either side with a blurred
+copy of the photo was more decoration than this page wants; the background
+being simply the background is quieter and looks deliberate.
+
+**A landscape header's height comes from the photo.** The stored ratio goes on
+the container as `aspect-ratio`, clamped between 260px and 70vh, with `object-cover` handling the crop when a
+clamp bites. A portrait photo needs none of this: its width is the text
+column's and its height simply follows.
+
+A fixed height was tried first, copied from the blog hero, and panoramas paid
+for it: a band a little under 3:1 crops a 6:1 photo to half its width, which
+is precisely the sweep that made someone take a panorama. Letting the box
+follow the photo means a panorama stays a panorama. The upper clamp is what a
+full-bleed header costs — a 3:2 photo across a wide window would be taller than
+the screen — so ordinary landscape photos still crop vertically.
+
+Both decisions rest on the stored `width` and `height`, so a photo saved
+before those columns existed gets no header at all: the heading goes above it
+in the old layout. That is the safe way round — a photo shown plainly just
+looks ordinary, whereas a wrongly cropped one looks broken. Such rows pick up
+their dimensions the next time the entry is saved, and the page changes then.
+
 A carousel was built and removed. With every photo at its natural shape, a
 strip has to be as tall as its tallest member, so a panorama sitting next to a
 portrait was displayed as a thin band in an acre of empty background. The
@@ -615,6 +682,18 @@ labelled "Main photo" — the ordering is not decoration, it decides the picture
 on the list and in a shared link. Distance is typed in kilometres and stored in
 metres; the conversion happens once, in the form.
 
+Each half also gets an **"Anything else"** block: key-and-value rows writing
+straight into that half's `attributes`. It is the escape hatch the fixed fields
+need — a via ferrata has a grade, a refuge has half board, and neither is worth
+a column. Rows are free-form on purpose, but bounded: key and value are trimmed
+and length-capped, and a row missing either half is dropped rather than refused,
+since an empty row at the bottom is how you leave the editor. The location's
+extras and the activity's stay apart, matching where they are stored — so a
+hybrid's lake facts do not land in the same bag as its swim facts. Before this
+block existed the field was writable only by hand through the API, and worse:
+because `PATCH` replaces the whole entry, every save from the editor sent a
+half with no `attributes` and quietly wiped whatever was there.
+
 The type dropdown starts on **"Choose one…"** for a new entry rather than on the
 first type. Preselecting meant an untouched form quietly claimed *Lake*, and a
 confidently wrong type is worse than a missing one — it colours a pin and feeds
@@ -627,7 +706,7 @@ what copying from a map gives you and splitting it into two boxes means
 splitting it by hand. It accepts a comma, a space, or both.
 
 Coordinates also come from a **map picker**: the editor shows the same map
-component as `/places/map`, clicking drops the pin, dragging moves it, and the
+component as `/places`, clicking drops the pin, dragging moves it, and the
 text field stays bound to it — typing moves the pin, moving the pin rewrites
 the numbers. The picker is an addition to the field rather than a replacement
 for it, which is why the field shipped first and alone: without JavaScript, or
@@ -651,7 +730,7 @@ per-view billing, and small enough to load only on the pages that use it. It is
 the one dependency this feature adds. MapLibre is the alternative and is better
 at vector tiles, but wants a tile provider with a key.
 
-`/places/map` renders the entries into the HTML server-side and Leaflet reads
+The map renders the entries into the HTML server-side and Leaflet reads
 them from there, so a shared link does not flash an empty map and the map and
 the list can never show different sets. The list and the map are two views of
 one query with a toggle between them; when filters arrive, the toggle becomes a
@@ -728,15 +807,18 @@ recorded it — so it has to be addable by somebody who cannot edit the entry at
 all. That is why its control lives on the **detail page**, offered to any signed-in
 visitor: it is not editing, and the editor is a page a non-owner cannot reach.
 
-A **link** is owner-only, so it belongs in the **editor** with the rest of the
-entry, and the read-only list on the detail page disappears entirely when
-nothing is linked. It still has its own route rather than folding into `PATCH`,
-because replace-everything semantics are wrong for an edge with two ends:
-saving this entry would silently delete a link somebody else made pointing *at*
-it. So it saves the moment you click, which the editor says out loud, since
-everything around it waits for Save. Linking is unavailable on `/places/new` for
-the plain reason that a link needs both ends to exist and one of them does not
-yet.
+A **link** is owner-only, but it lives on the **detail page** too, beside the
+read-only list, because that is the page where you can see what is already
+linked and what it sits near — deciding "park at" and "starts at" from inside a
+save-everything form was guesswork about entries you could not see. The controls
+appear only for the owner; everybody else gets the plain list, and the section
+disappears entirely when nothing is linked and there is nothing to be done. It
+still has its own route rather than folding into `PATCH`, because
+replace-everything semantics are wrong for an edge with two ends: saving this
+entry would silently delete a link somebody else made pointing *at* it. So it
+saves the moment you click, which the section says out loud, since everything
+around it waits for Save. Linking is unavailable on `/places/new` for the plain
+reason that a link needs both ends to exist and one of them does not yet.
 
 Both sub-editors reload the page on success rather than patching the DOM. That
 is heavier, but a link's label depends on which end it is read from and a date
@@ -790,7 +872,7 @@ Each step is a mergeable change that leaves the site working.
    everything else uses — visits and links. The map picker was held back to step
    4 rather than shipped half-built: coordinates are pasted for now, into a
    field the picker will later fill.
-4. ~~**The map view.**~~ **Done.** `/places/map` and the shared
+4. ~~**The map view.**~~ **Done.** The map at `/places` and the shared
    `PlacesMap.astro`, reused by the detail page's "Getting there" and by the
    editor as a picker, plus the list/map toggle. Leaflet is the one dependency
    the feature added. The rules a test can reach live in `places-map.ts`; the
@@ -903,35 +985,6 @@ crag's page on 8a.nu — references rather than actions, so they render as a lis
 of further reading and stay separate from the maps button. `entry_url`
 (`entry_id`, `url`, `label`, `position`) is the whole of it, and nothing
 existing changes.
-
-**Uploading photos.** Today a photo is a URL somebody pastes, which is fine for
-pictures already on `media.macandwen.com` and useless for one that is still on
-a phone. Its own feature, and worth writing up separately, but the shape is
-clear enough to record:
-
-- The `macandwen` R2 bucket is already public on `media.macandwen.com`, so an
-  upload writes `images/places/<entry>/<uuid>.webp` and hands back a URL. **The
-  schema does not change** — `entry_photo.url` holds it either way, which is why
-  this can land after the editor rather than before it. Upload swaps the input
-  control, not the model.
-- `POST /api/uploads` with an `r2_buckets` binding: session required, a content
-  type allowlist, a size cap and a random key. Roughly the size of one of the
-  packing list routes.
-- **Resize in the browser, not the Worker.** `sharp` is native and does not run
-  on Workers, and Cloudflare Images is a paid product for a problem this size. A
-  `<canvas>` resize to about 2000 px and `toBlob(…, 'image/webp', 0.82)` turns a
-  5 MB phone photo into roughly 300 KB before it leaves the device: faster
-  upload, less stored, no dependency, and the same format as everything already
-  in the bucket. HEIC is the exception — Safari decodes it, desktop Chrome does
-  not — so those either fall back to uploading the original or ask the phone to
-  shoot JPEG.
-- **Dimensions come free.** `entry_photo.width`/`height` are already measured
-  in the editor from the pasted URL; an upload knows them from the file it just
-  resized, so it fills the same two columns without loading anything twice.
-- **The real work is orphans.** `entry_photo` rows cascade when an entry is
-  deleted; R2 objects do not. Removing a photo has to remove the object, and
-  whether that happens inline or as a sweep is the decision that feature exists
-  to make.
 
 **Scale.** Everything here loads every entry the visitor may see, which is
 comfortable in the hundreds. Past that the list paginates, the filters move into

@@ -1,67 +1,177 @@
 ---
+import Container from '../components/Container.astro';
 import Layout from '../layouts/Layout.astro';
+import { quotaFor } from '../lib/media';
+import {
+  formatBytes,
+  MAX_PHOTOS_LOCATION,
+  MAX_PHOTOS_ACTIVITY,
+  MAX_UPLOAD_BYTES_PER_USER,
+} from '../lib/places-constants';
+import { isAdmin } from '../lib/db/places';
 
 export const prerender = false;
 
 const user = Astro.locals.user;
 
-if (!user) {
-  return Astro.redirect('/login?redirectTo=/account');
-}
+// Signed out, this page used to bounce straight to `/login`, which asked
+// people to sign in without ever saying what for. It now makes the case
+// first; the sign-in link is still one click away.
+const quota = user && !isAdmin(user) ? await quotaFor(user.id) : null;
+const usedPercent = quota ? Math.min(100, Math.round((quota.used / quota.limit) * 100)) : 0;
 ---
 
 <Layout title="Account" description="Your Mac & Wen account.">
-  <div class="max-w-2xl mx-auto px-4 py-16">
-    <h1 class="text-3xl font-bold text-stone-900 mb-8">Your account</h1>
+  <Container width="detail" class="py-16">
+    {!user ? (
+      <>
+        <h1 class="text-3xl font-bold text-stone-900 mb-4">Sign in</h1>
+        <p class="max-w-prose text-stone-600">
+          Reading anything here needs no account at all. One is for the parts
+          that write something down.
+        </p>
 
-    <div class="flex items-center gap-4 rounded-xl border border-stone-200 bg-white p-6">
-      {user.image && (
-        <img src={user.image} alt="" width="56" height="56" class="rounded-full" referrerpolicy="no-referrer" />
-      )}
-      <div>
-        <p class="font-semibold text-stone-900">{user.name}</p>
-        <p class="text-sm text-stone-500">{user.email}</p>
-        {user.role === 'admin' && (
-          <span class="mt-1 inline-block rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">
-            Admin
-          </span>
-        )}
-      </div>
-    </div>
+        <ul class="mt-6 space-y-4 text-stone-600">
+          <li class="rounded-xl border border-stone-200 bg-white p-5">
+            <p class="font-semibold text-stone-900">Add places and activities</p>
+            <p class="mt-1 text-sm">
+              Somewhere worth going, or something worth doing when you get
+              there — pinned to the map with your own notes and photos.
+            </p>
+          </li>
+          <li class="rounded-xl border border-stone-200 bg-white p-5">
+            <p class="font-semibold text-stone-900">Keep your own packing lists</p>
+            <p class="mt-1 text-sm">
+              Start from ours, cross off what you never take, and it is still
+              there next trip.
+            </p>
+          </li>
+          <li class="rounded-xl border border-stone-200 bg-white p-5">
+            <p class="font-semibold text-stone-900">Upload photos</p>
+            <p class="mt-1 text-sm">
+              {formatBytes(MAX_UPLOAD_BYTES_PER_USER)} of them, resized on your
+              device on the way up so a phone photo does not cost you a phone
+              photo's worth of data.
+            </p>
+          </li>
+        </ul>
 
-    <button
-      id="signout"
-      class="mt-8 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-100"
-    >
-      Sign out
-    </button>
+        <p class="mt-6 max-w-prose text-sm text-stone-500">
+          Signing in is Google and nothing else — no password to invent, and
+          your name, email and picture are all that is kept. See{' '}
+          <a href="/privacy" class="text-emerald-700 hover:underline">privacy</a>.
+        </p>
 
-    <section class="mt-16 border-t border-stone-200 pt-8">
-      <h2 class="text-lg font-semibold text-stone-900">Delete account</h2>
-      <p class="mt-2 max-w-prose text-sm text-stone-600">
-        Permanently removes your name, email, picture and the tokens Google
-        issued, along with any lists attached to your account. This cannot be
-        undone. See{' '}
-        <a href="/privacy" class="text-emerald-700 hover:underline">privacy</a>{' '}
-        for what is stored.
-      </p>
+        <a
+          href="/login?redirectTo=/account"
+          class="mt-8 inline-block rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-emerald-800"
+        >
+          Sign in with Google
+        </a>
+      </>
+    ) : (
+      <>
+        <h1 class="text-3xl font-bold text-stone-900 mb-8">Your account</h1>
 
-      <p
-        id="delete-error"
-        role="alert"
-        hidden
-        class="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-      >
-      </p>
+        <div class="flex items-center gap-4 rounded-xl border border-stone-200 bg-white p-6">
+          {user.image && (
+            <img src={user.image} alt="" width="56" height="56" class="rounded-full" referrerpolicy="no-referrer" />
+          )}
+          <div>
+            <p class="font-semibold text-stone-900">{user.name}</p>
+            <p class="text-sm text-stone-500">{user.email}</p>
+            {user.role === 'admin' && (
+              <span class="mt-1 inline-block rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">
+                Admin
+              </span>
+            )}
+          </div>
+        </div>
 
-      <button
-        id="delete-account"
-        class="mt-4 rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-medium text-red-700 transition-colors hover:bg-red-50 disabled:opacity-60"
-      >
-        Delete account
-      </button>
-    </section>
-  </div>
+        <section class="mt-8 rounded-xl border border-stone-200 bg-white p-6">
+          <h2 class="text-lg font-semibold text-stone-900">Photo storage</h2>
+
+          {quota ? (
+            <>
+              <p class="mt-1 text-sm text-stone-600">
+                {formatBytes(quota.used)} of {formatBytes(quota.limit)} used
+                {quota.remaining > 0
+                  ? `, ${formatBytes(quota.remaining)} left`
+                  : ' — full'}.
+              </p>
+
+              <div
+                class="mt-3 h-2 w-full overflow-hidden rounded-full bg-stone-100"
+                role="progressbar"
+                aria-valuenow={usedPercent}
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-label="Photo storage used"
+              >
+                <div
+                  class:list={[
+                    'h-full rounded-full transition-all',
+                    usedPercent >= 90 ? 'bg-red-500' : usedPercent >= 70 ? 'bg-amber-500' : 'bg-emerald-600',
+                  ]}
+                  style={`width: ${Math.max(usedPercent, quota.used > 0 ? 2 : 0)}%`}
+                >
+                </div>
+              </div>
+
+              <p class="mt-3 max-w-prose text-sm text-stone-500">
+                Counts photos you uploaded, not links you pasted — those live on
+                somebody else's server. Deleting a photo gives the space back.
+                You can put {MAX_PHOTOS_LOCATION} photos on a place and{' '}
+                {MAX_PHOTOS_ACTIVITY} on something to do; if either ceiling is
+                in your way, email{' '}
+                <a href="mailto:macnwen@gmail.com" class="text-emerald-700 hover:underline">
+                  macnwen@gmail.com
+                </a>{' '}
+                and we will raise it.
+              </p>
+            </>
+          ) : (
+            <p class="mt-1 text-sm text-stone-600">
+              No limit on your account — admins upload as much as they like.
+            </p>
+          )}
+        </section>
+
+        <button
+          id="signout"
+          class="mt-8 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-100"
+        >
+          Sign out
+        </button>
+
+        <section class="mt-16 border-t border-stone-200 pt-8">
+          <h2 class="text-lg font-semibold text-stone-900">Delete account</h2>
+          <p class="mt-2 max-w-prose text-sm text-stone-600">
+            Permanently removes your name, email, picture and the tokens Google
+            issued, along with any lists attached to your account. This cannot be
+            undone. See{' '}
+            <a href="/privacy" class="text-emerald-700 hover:underline">privacy</a>{' '}
+            for what is stored.
+          </p>
+
+          <p
+            id="delete-error"
+            role="alert"
+            hidden
+            class="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          >
+          </p>
+
+          <button
+            id="delete-account"
+            class="mt-4 rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-medium text-red-700 transition-colors hover:bg-red-50 disabled:opacity-60"
+          >
+            Delete account
+          </button>
+        </section>
+      </>
+    )}
+  </Container>
 </Layout>
 
 <script>

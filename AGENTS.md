@@ -57,6 +57,8 @@ before changing the schema or touching the auth flow.
 - `src/lib/auth-client.ts` — browser client
 - `src/middleware.ts` — populates `Astro.locals.user` / `Astro.locals.session`
 - `migrations/` — D1 SQL migrations
+- `src/lib/media.ts` — the `MEDIA` R2 bucket: photo uploads, keys, per-user quota
+  and the deletes that R2 does not cascade (`docs/features/photo-uploads.md`)
 
 To query the database by hand, pass the *database name* `macandwen`, not the
 `DB` binding name — `wrangler d1 execute DB ...` fails with a misleading
@@ -75,7 +77,9 @@ else stays prerendered.
 
 After changing the schema: `npm run db:generate`, then `npm run db:migrate:local`.
 Secrets live in `.dev.vars` locally (see `.dev.vars.example`) and in Wrangler
-secrets in production.
+secrets in production. `MEDIA_BASE_URL` is deliberately empty locally, so
+uploads are served by the dev server from `/media/…` rather than pointing at
+the production bucket domain.
 
 ## Reference
 

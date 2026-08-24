@@ -146,11 +146,13 @@ action a visitor should never have to open a menu to find.
 | A "More" dropdown holding the overflow | Requires deciding which two sections are second-class, and the answer changes per visitor. |
 | Shorten the labels ("Places", "Tips", …) | Worth doing anyway, but it buys one more item, not a structure. |
 
-Two smaller notes fall out of it. **"Places & activities" becomes "Places" in
-the nav** — the long label was always the awkward one, and the page heading can
-keep the honest full name. And the panel must work with the transparent header
-variant used over hero images, so the open state needs a solid background rather
-than inheriting the translucent one.
+Two smaller notes fall out of it. **The section labels are declared once** in
+`Layout.astro` and rendered twice, so the nav and the panel cannot drift apart
+— which is also what keeps a rename like "Places & activities" → "The Map"
+a one-line change. And the panel must work with the transparent header variant
+used over hero images, so the open state needs a solid background rather than
+inheriting the translucent one. Widths come from `Container`, so the panel lines
+up with the nav above it.
 
 The menu is a small amount of client-side JavaScript in `Layout.astro`: a toggle
 button, a panel, closing on outside click and on `Escape`, `aria-expanded` on
@@ -168,9 +170,10 @@ being browsable.
 All five steps have landed.
 
 1. The `tips` collection in `src/content.config.ts`.
-2. The nav change: hamburger below `sm`, shortened labels. The section links
-   and social icons are now declared once in `Layout.astro` and rendered twice
-   — inline above `sm`, in the panel below it — so a sixth section is one edit.
+2. The nav change: hamburger below `sm`, section labels declared once. The
+   section links and social icons now live in one array in `Layout.astro` and
+   are rendered twice — inline above `sm`, in the panel below it — so a sixth
+   section is one edit.
 3. `/tips` index and a `TipCard` component.
 4. `/tips/[slug]` detail page.
 5. Three real tips, chosen to be genuinely different from each other — one app

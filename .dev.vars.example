@@ -4,3 +4,8 @@ BETTER_AUTH_SECRET="replace-me-with-at-least-32-random-chars"
 BETTER_AUTH_URL="http://localhost:4321"
 GOOGLE_CLIENT_ID=""
 GOOGLE_CLIENT_SECRET=""
+
+# Left empty so uploads are served by the site itself from /media/... The
+# production bucket domain is set in wrangler.jsonc; locally the R2 binding is
+# a Miniflare simulation with nothing in front of it.
+MEDIA_BASE_URL=""
