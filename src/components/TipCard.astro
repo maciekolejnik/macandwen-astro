@@ -1,0 +1,44 @@
+---
+import type { CollectionEntry } from 'astro:content';
+
+interface Props {
+  tip: CollectionEntry<'tips'>;
+}
+
+const { tip } = Astro.props;
+
+// `featured_image` is optional, so a card has to look deliberate with or
+// without a picture. A row without a thumbnail is a shorter row rather than a
+// grey box where the image should have been.
+const thumbnail = tip.data.small_image ?? tip.data.featured_image;
+---
+
+<a
+  href={`/tips/${tip.id}`}
+  class="group flex gap-4 bg-white rounded-xl overflow-hidden border border-stone-200 hover:border-emerald-400 transition-colors shadow-sm hover:shadow-md"
+>
+  {thumbnail && (
+    <div class="w-28 sm:w-36 shrink-0 overflow-hidden bg-stone-100">
+      <img
+        src={thumbnail}
+        alt={tip.data.title}
+        class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+        loading="lazy"
+      />
+    </div>
+  )}
+  <div class="flex-1 min-w-0 p-4">
+    <h2 class="font-semibold text-stone-900 group-hover:text-emerald-700 transition-colors leading-snug">
+      {tip.data.title}
+    </h2>
+    <p class="mt-1 text-sm text-stone-500 line-clamp-2">{tip.data.summary}</p>
+    <div class="mt-3 flex flex-wrap items-center gap-2">
+      {tip.data.tags.map(tag => (
+        <span class="text-xs px-2 py-0.5 rounded-full bg-stone-100 text-stone-600">{tag}</span>
+      ))}
+      <span class="text-xs text-stone-400 ml-auto shrink-0">
+        Updated {new Date(tip.data.updated).toLocaleDateString('en-GB', { year: 'numeric', month: 'short' })}
+      </span>
+    </div>
+  </div>
+</a>

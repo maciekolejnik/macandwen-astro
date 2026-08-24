@@ -1,0 +1,30 @@
+---
+import { getCollection } from 'astro:content';
+import Layout from '../../layouts/Layout.astro';
+import TipCard from '../../components/TipCard.astro';
+import Container from '../../components/Container.astro';
+
+const tips = (await getCollection('tips'))
+  .sort((a, b) => new Date(b.data.updated).getTime() - new Date(a.data.updated).getTime());
+---
+
+<Layout
+  title="Tips"
+  description="Apps, gear and setups we actually use and recommend."
+>
+  <Container width="reading" class="py-12">
+    <h1 class="text-3xl font-bold text-stone-900">Tips</h1>
+    <p class="mt-3 text-stone-600">
+      The apps, gear and setups we actually use. Everything here is something we
+      would recommend to a friend, kept up to date so it stays worth trusting.
+    </p>
+
+    {tips.length === 0 ? (
+      <p class="mt-10 text-stone-500">Nothing here yet — the first tips are on their way.</p>
+    ) : (
+      <div class="mt-10 grid gap-4">
+        {tips.map(tip => <TipCard tip={tip} />)}
+      </div>
+    )}
+  </Container>
+</Layout>

@@ -1,0 +1,88 @@
+---
+import { getCollection, render } from 'astro:content';
+import Layout from '../../layouts/Layout.astro';
+import Container from '../../components/Container.astro';
+
+export async function getStaticPaths() {
+  const tips = await getCollection('tips');
+  return tips.map(tip => ({
+    params: { slug: tip.id },
+    props: { tip },
+  }));
+}
+
+const { tip } = Astro.props;
+const { Content } = await render(tip);
+
+// The hero is only worth its height when there is an image to fill it. Without
+// one the page opens on a plain header instead, rather than on a placeholder.
+const hero = tip.data.featured_image;
+---
+
+<Layout
+  title={tip.data.title}
+  description={tip.data.summary}
+  image={hero}
+  transparentHeader={Boolean(hero)}
+>
+  {hero ? (
+    <div class="relative w-full h-[45vh] min-h-[280px] overflow-hidden bg-stone-900">
+      <img src={hero} alt={tip.data.title} class="absolute inset-0 w-full h-full object-cover" />
+      <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/40"></div>
+      <div class="absolute bottom-0 left-0 right-0 pb-8 sm:pb-12">
+        <Container width="reading">
+          <h1 class="text-3xl sm:text-4xl font-bold text-white leading-tight">{tip.data.title}</h1>
+          <p class="mt-3 text-white/80">{tip.data.summary}</p>
+        </Container>
+      </div>
+    </div>
+  ) : (
+    <Container width="reading" class="pt-12">
+      <a href="/tips" class="inline-flex items-center gap-1 text-sm text-stone-500 hover:text-emerald-700 transition-colors">
+        ← All tips
+      </a>
+      <h1 class="mt-6 text-3xl sm:text-4xl font-bold text-stone-900 leading-tight">{tip.data.title}</h1>
+      <p class="mt-3 text-lg text-stone-600">{tip.data.summary}</p>
+    </Container>
+  )}
+
+  <Container as="article" width="reading" class="py-10">
+    <div class="flex flex-wrap items-center gap-2 pb-8 border-b border-stone-200">
+      {tip.data.tags.map(tag => (
+        <span class="text-xs px-2 py-0.5 rounded-full bg-stone-100 text-stone-600">{tag}</span>
+      ))}
+      <span class="text-xs text-stone-400 ml-auto">
+        Last updated {new Date(tip.data.updated).toLocaleDateString('en-GB', { year: 'numeric', month: 'long', day: 'numeric' })}
+      </span>
+    </div>
+
+    <div class="mt-8 prose prose-stone prose-lg max-w-none
+      prose-headings:font-bold prose-headings:text-stone-900
+      prose-a:text-emerald-700 prose-a:no-underline hover:prose-a:underline
+      prose-img:rounded-lg prose-img:shadow-md">
+      <Content />
+    </div>
+
+    {tip.data.link && (
+      <a
+        href={tip.data.link}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="mt-10 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-700 text-white text-sm font-medium hover:bg-emerald-800 transition-colors"
+      >
+        Visit site
+        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+          <polyline points="15 3 21 3 21 9" />
+          <line x1="10" y1="14" x2="21" y2="3" />
+        </svg>
+      </a>
+    )}
+
+    {hero && (
+      <div class="mt-12 pt-8 border-t border-stone-200">
+        <a href="/tips" class="text-sm text-stone-500 hover:text-emerald-700 transition-colors">← All tips</a>
+      </div>
+    )}
+  </Container>
+</Layout>
