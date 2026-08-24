@@ -9,9 +9,12 @@ This document is the design and the plan. It is written before the code, so
 everything below is a decision with its reasoning attached rather than a
 description of what exists.
 
-Status: **Built.** The collection, both routes, the nav menu and three starter
-tips have landed. Everything under [Future deliverables](#future-deliverables)
-remains outstanding.
+Status: **Built, and empty.** The collection, both routes and the nav menu have
+landed; the section has no content in it yet. Three sample tips were written
+while building to check the schema against genuinely different content, and have
+since been removed — they were scaffolding, not things we had actually decided
+to recommend. Everything under [Future
+deliverables](#future-deliverables) remains outstanding.
 
 **The guiding constraint is that we do not yet know what a tip looks like.** We
 have an idea of the first few and no idea of the tenth. So the design below is
@@ -176,10 +179,17 @@ All five steps have landed.
    section is one edit.
 3. `/tips` index and a `TipCard` component.
 4. `/tips/[slug]` detail page.
-5. Three real tips, chosen to be genuinely different from each other — one app
-   (`link`, no image), one product (no `link`, no image), one setup write-up
-   (image, no `link`) — because that is what tests whether the thin schema
-   holds. It did: nothing wanted a field that is not there.
+5. Three sample tips, written to be genuinely different from each other — one
+   app (`link`, no image), one product (no `link`, no image), one setup
+   write-up (image, no `link`) — because that is what tests whether the thin
+   schema holds. It did: nothing wanted a field that is not there. They have
+   since been deleted, having served their purpose; the first real tip is still
+   to be written.
+
+Until then `src/content/tips/` holds only a `.gitkeep`, because the glob loader
+warns when its base directory is missing. Astro also warns that the collection
+is empty, and `/tips` renders its empty state. Both go away with the first tip;
+neither fails the build.
 
 ## Testing
 

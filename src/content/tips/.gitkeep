@@ -1,0 +1,3 @@
+Keeps the directory in git while there are no tips in it, because the glob
+loader in src/content.config.ts warns if its base directory is missing.
+Delete this once the first real tip lands.
