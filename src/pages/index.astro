@@ -1,6 +1,8 @@
 ---
+import Container from '../components/Container.astro';
 import { getCollection } from 'astro:content';
 import Layout from '../layouts/Layout.astro';
+import HomeMap from '../components/HomeMap.astro';
 
 const posts = (await getCollection('blog'))
   .sort((a, b) => {
@@ -37,8 +39,32 @@ const posts = (await getCollection('blog'))
     </div>
   </section>
 
+  <!--
+    Places & activities. Deferred to the Worker so the map can ask the database
+    what to pin while the page around it stays prerendered; the fallback is a
+    box of the same height, so nothing below it jumps when the pins land.
+  -->
+  <Container as="section" class="pt-16">
+    <div class="flex items-baseline justify-between gap-4 mb-8">
+      <h2 class="text-2xl font-bold text-stone-900">Adventurer's map</h2>
+      <a
+        href="/places"
+        class="text-sm font-semibold text-emerald-700 hover:text-emerald-800 transition-colors"
+      >
+        Explore the map &rarr;
+      </a>
+    </div>
+
+    <HomeMap server:defer>
+      <div
+        slot="fallback"
+        class="h-[24rem] sm:h-[30rem] rounded-2xl border border-stone-200 bg-stone-100"
+      />
+    </HomeMap>
+  </Container>
+
   <!-- Recent posts -->
-  <section class="max-w-5xl mx-auto px-4 py-16">
+  <Container as="section" class="py-16">
     <h2 class="text-2xl font-bold text-stone-900 mb-8">Recent posts</h2>
     <div class="columns-1 sm:columns-2 lg:columns-3 gap-6">
       {posts.map(post => {
@@ -76,5 +102,5 @@ const posts = (await getCollection('blog'))
         View all posts →
       </a>
     </div>
-  </section>
+  </Container>
 </Layout>

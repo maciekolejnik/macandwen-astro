@@ -1,4 +1,5 @@
 ---
+import Container from '../../components/Container.astro';
 import Layout from '../../layouts/Layout.astro';
 import PackingListCard from '../../components/PackingListCard.astro';
 import { applyFilters, loadIndex } from '../../lib/packing-lists-view';
@@ -32,7 +33,7 @@ const chips: { key: Section; label: string }[] = [
   title="Packing lists"
   description="Packing lists for hikes, trips and everything in between."
 >
-  <div class="mx-auto max-w-4xl px-4 py-12">
+  <Container class="py-12">
     <div class="flex items-start justify-between gap-4">
       <div>
         <h1 class="text-3xl font-bold text-stone-900">Packing lists</h1>
@@ -195,7 +196,7 @@ const chips: { key: Section; label: string }[] = [
     >
       Nothing matches that. Try fewer words, or a different filter.
     </p>
-  </div>
+  </Container>
 </Layout>
 
 <script>

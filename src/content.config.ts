@@ -14,4 +14,19 @@ const blog = defineCollection({
   }),
 });
 
-export const collections = { blog };
+const tips = defineCollection({
+  loader: glob({ pattern: '**/*.md', base: './src/content/tips' }),
+  schema: z.object({
+    title: z.string(),
+    summary: z.string(),
+    tags: z.array(z.string()).default([]),
+    link: z.url().optional(),
+    featured_image: z.url().optional(),
+    small_image: z.url().optional(),
+    // Required, and the sort key: a recommendation is a live claim, so what
+    // matters is when we last stood behind it, not when we first wrote it.
+    updated: z.string(),
+  }),
+});
+
+export const collections = { blog, tips };

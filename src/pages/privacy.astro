@@ -1,4 +1,5 @@
 ---
+import Container from '../components/Container.astro';
 import Layout from '../layouts/Layout.astro';
 
 const contact = 'macnwen@gmail.com';
@@ -9,7 +10,7 @@ const updated = 'August 2026';
   title="Privacy"
   description="What Mac & Wen collects when you sign in, why, and how to have it deleted."
 >
-  <article class="max-w-3xl mx-auto px-4 py-16">
+  <Container as="article" width="reading" class="py-16">
     <h1 class="text-4xl font-bold text-stone-900 mb-2">Privacy</h1>
     <p class="text-stone-500 mb-10">Last updated {updated}</p>
 
@@ -130,9 +131,14 @@ const updated = 'August 2026';
       <h2>Cookies</h2>
       <p>
         One cookie, set only after you sign in, holding the session token that
-        keeps you signed in. It is removed when you sign out. There are no
-        analytics or advertising cookies, which is why this site has no cookie
-        banner.
+        keeps you signed in. It is removed when you sign out.
+      </p>
+      <p>
+        One more, set if you look at places and activities, remembering whether
+        you were on the map or the list so that leaving an entry returns you to
+        the same one. Its entire value is the word <code>map</code> or the word{' '}
+        <code>list</code>. There are no analytics or advertising cookies, which
+        is why this site has no cookie banner.
       </p>
 
       <h2>Changes</h2>
@@ -141,5 +147,5 @@ const updated = 'August 2026';
         the top is updated.
       </p>
     </div>
-  </article>
+  </Container>
 </Layout>

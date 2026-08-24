@@ -3,6 +3,7 @@ import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { drizzle } from 'drizzle-orm/d1';
 import * as schema from './db/schema';
+import { releaseAllFor } from './media';
 
 function createAuth() {
   return betterAuth({
@@ -32,6 +33,14 @@ function createAuth() {
       // visitor is asked to sign in again first.
       deleteUser: {
         enabled: true,
+        // Their entries cascade, and their photo rows with them — but an R2
+        // object is not a row and nothing cascades to it. `upload` is the only
+        // record of which objects were theirs and it is about to be deleted
+        // too, so the bucket has to be emptied here, while the answer still
+        // exists.
+        beforeDelete: async (user) => {
+          await releaseAllFor(user.id);
+        },
       },
     },
     socialProviders: {

@@ -475,7 +475,39 @@ const json = JSON.stringify(data).replace(/</g, '\\u003c');
     });
   }
 
-  document.querySelectorAll<HTMLElement>('[data-places-map]').forEach(render);
+  /**
+   * Mounts every map on the page, and every map that turns up later.
+   *
+   * The second half is for the home page, where the map is a server island:
+   * its HTML arrives after this script has already run, so a one-shot query
+   * would find nothing and the island would sit there as a grey box forever.
+   * Watching the document is cheaper than making the island's arrival the
+   * component's problem, and it keeps every other page working exactly as
+   * before.
+   *
+   * The flag is what stops a map being mounted twice, since the observer sees
+   * the whole subtree it was added in.
+   */
+  function mount(container: HTMLElement) {
+    if (container.dataset.placesMapReady) return;
+    container.dataset.placesMapReady = 'true';
+    render(container);
+  }
+
+  const mountAll = (root: Document | HTMLElement) =>
+    root.querySelectorAll<HTMLElement>('[data-places-map]').forEach(mount);
+
+  mountAll(document);
+
+  new MutationObserver((records) => {
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        if (!(node instanceof HTMLElement)) continue;
+        if (node.matches('[data-places-map]')) mount(node);
+        mountAll(node);
+      }
+    }
+  }).observe(document.body, { childList: true, subtree: true });
 </script>
 
 <style is:global>

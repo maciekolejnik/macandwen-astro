@@ -18,6 +18,8 @@ import {
   PlacesValidationError,
 } from '../src/lib/db/places';
 import {
+  ATTRIBUTE_VALUE_MAX_LENGTH,
+  MAX_ATTRIBUTES,
   bucketForMinutes,
   maskToSeasons,
   parseCoordinates,
@@ -327,6 +329,57 @@ describe('places: editing', () => {
     expect(place?.photos).toHaveLength(3);
   });
 
+  it('allows a route more photos than a place', async () => {
+    const owner = await signedInUser();
+    const photos = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        url: `https://example.com/${index}.jpg`,
+      }));
+
+    // Twenty pictures of a lake is already more than anyone scrolls.
+    await expect(
+      create(owner, aPlace({ photos: photos(21) })),
+    ).rejects.toThrow(PlacesValidationError);
+
+    // On a route the pictures are the description — the col, the crux, the
+    // hut — so there is room for the sequence.
+    const walk = await create(
+      owner,
+      aPlace({ location: null, activity: { typeId: HIKE }, photos: photos(50) }),
+    );
+    expect((await getById(walk.id, owner))?.photos).toHaveLength(50);
+
+    await expect(
+      create(
+        owner,
+        aPlace({ location: null, activity: { typeId: HIKE }, photos: photos(51) }),
+      ),
+    ).rejects.toThrow(PlacesValidationError);
+
+    // A hybrid takes the larger of the two: it is an outing with a place in
+    // it, and the stricter half should not win.
+    const both = await create(
+      owner,
+      aPlace({ activity: { typeId: HIKE }, photos: photos(50) }),
+    );
+    expect((await getById(both.id, owner))?.kind).toBe('both');
+  });
+
+  it('does not ration an admin', async () => {
+    const admin = await signedInUser({ role: 'admin' });
+    const photos = Array.from({ length: 60 }, (_, index) => ({
+      url: `https://example.com/${index}.jpg`,
+    }));
+
+    // The cap protects the site's storage from its users. The person who owns
+    // the site is not one of the parties it is protecting anyone from.
+    const { id } = await create(admin, aPlace({ photos }));
+    expect((await getById(id, admin))?.photos).toHaveLength(60);
+
+    // Still true on an edit, which is a separate call into the same rule.
+    expect(await update(id, admin, aPlace({ photos }))).toBe(true);
+  });
+
   it('rejects a photo link that is not http', async () => {
     const owner = await signedInUser();
 
@@ -562,6 +615,81 @@ describe('places: validation', () => {
     // not land in one bag.
     expect(place?.location?.attributes).toEqual({ parking: '5 EUR' });
     expect(place?.activity?.attributes).toEqual({ water: '18C in August' });
+  });
+
+  it('trims extras and drops the half-filled rows a form sends', async () => {
+    const owner = await signedInUser();
+    const { id } = await create(owner, {
+      name: 'Via ferrata',
+      activity: {
+        typeId: HIKE,
+        attributes: {
+          '  Grade  ': '  K3  ',
+          'Cable': '',
+          '': 'orphaned',
+        },
+      },
+    });
+
+    // An empty row at the bottom of the editor is how you leave the editor,
+    // not a mistake worth an error.
+    expect((await getById(id, owner))?.activity?.attributes).toEqual({ Grade: 'K3' });
+  });
+
+  it('stores nothing when every extra row is blank', async () => {
+    const owner = await signedInUser();
+    const { id } = await create(owner, {
+      name: 'Nothing to add',
+      location: { typeId: LAKE, attributes: { '': '' } },
+    });
+
+    expect((await getById(id, owner))?.location?.attributes).toEqual({});
+  });
+
+  it('refuses an oversized or overlong set of extras', async () => {
+    const owner = await signedInUser();
+
+    await expect(
+      create(owner, {
+        name: 'Too many',
+        location: {
+          typeId: LAKE,
+          attributes: Object.fromEntries(
+            Array.from({ length: MAX_ATTRIBUTES + 1 }, (_, index) => [
+              `key${index}`,
+              'value',
+            ]),
+          ),
+        },
+      }),
+    ).rejects.toThrow(PlacesValidationError);
+
+    await expect(
+      create(owner, {
+        name: 'Too long',
+        location: {
+          typeId: LAKE,
+          attributes: { grade: 'x'.repeat(ATTRIBUTE_VALUE_MAX_LENGTH + 1) },
+        },
+      }),
+    ).rejects.toThrow(PlacesValidationError);
+  });
+
+  it('replaces extras on update rather than merging them', async () => {
+    const owner = await signedInUser();
+    const { id } = await create(owner, {
+      name: 'Changes its mind',
+      activity: { typeId: HIKE, attributes: { grade: 'K3', gear: 'harness' } },
+    });
+
+    // A PATCH sends the whole entry, so what is on screen is what is stored:
+    // an extra removed in the editor has to actually go.
+    await update(id, owner, {
+      name: 'Changes its mind',
+      activity: { typeId: HIKE, attributes: { grade: 'K4' } },
+    });
+
+    expect((await getById(id, owner))?.activity?.attributes).toEqual({ grade: 'K4' });
   });
 
   it('survives an unreadable attributes blob', async () => {

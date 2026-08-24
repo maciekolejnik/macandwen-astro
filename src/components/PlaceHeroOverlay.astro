@@ -1,0 +1,50 @@
+---
+import Container from './Container.astro'
+
+/**
+ * The gradient, the way back and the entry's name, laid over a header photo.
+ *
+ * Shared by the two header widths because everything except the horizontal
+ * inset is the same: a full-bleed photo lines its text up with the page's
+ * text column, while a photo already drawn at that column's width only needs
+ * padding of its own.
+ */
+interface Props {
+  backHref: string
+  name: string
+  caption?: string | null
+  full: boolean
+}
+
+const { backHref, name, caption, full } = Astro.props as Props
+
+const Inset = full ? Container : 'div'
+// `Container` supplies its own padding; a bare div needs some.
+const insetProps = full ? { width: 'detail' as const } : { class: 'px-5' }
+---
+
+{/* Dark at the top for the back link, heavier at the bottom for the name. */}
+<div
+  class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/40"
+>
+</div>
+
+<div class="absolute top-6 right-0 left-0">
+  <Inset {...insetProps}>
+    <a
+      href={backHref}
+      class="text-sm text-white/80 transition-colors hover:text-white"
+    >
+      &larr; All places &amp; activities
+    </a>
+  </Inset>
+</div>
+
+<div class="absolute right-0 bottom-0 left-0 pb-6 sm:pb-10">
+  <Inset {...insetProps}>
+    <h1 class="text-3xl leading-tight font-bold text-white sm:text-4xl">
+      {name}
+    </h1>
+    {caption && <p class="mt-2 text-sm text-white/60">{caption}</p>}
+  </Inset>
+</div>

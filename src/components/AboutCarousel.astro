@@ -1,0 +1,123 @@
+---
+import { aboutPhotos } from '../lib/media';
+
+/**
+ * The strip of photos across the top of the About page.
+ *
+ * The list comes from the bucket at request time rather than being baked in at
+ * build: adding a photo to the carousel should be dropping a file in
+ * `images/about/`, not editing an array and deploying. That is what costs the
+ * About page its prerendering, and it is a fair price for one small page.
+ *
+ * An empty bucket renders nothing at all rather than an empty frame — the page
+ * reads perfectly well without it, and a blank grey box would be worse than no
+ * box.
+ */
+const photos = await aboutPhotos();
+---
+
+{
+  photos.length > 0 && (
+    <div
+      class="relative mb-10 aspect-[16/9] w-full overflow-hidden rounded-2xl bg-stone-100 sm:aspect-[21/9]"
+      data-carousel
+      data-count={photos.length}
+    >
+      {/* Only the first loads eagerly: the rest are behind it and can arrive
+          in their own time, since nothing moves for several seconds anyway. */}
+      {photos.map((src, index) => (
+        <img
+          src={src}
+          alt=""
+          data-slide
+          loading={index === 0 ? 'eager' : 'lazy'}
+          decoding="async"
+          class:list={[
+            'absolute inset-0 h-full w-full object-cover transition-opacity duration-1000 ease-in-out motion-reduce:transition-none',
+            index === 0 ? 'opacity-100' : 'opacity-0',
+          ]}
+        />
+      ))}
+
+      {photos.length > 1 && (
+        <div class="absolute inset-x-0 bottom-0 flex justify-center gap-2 bg-gradient-to-t from-black/40 to-transparent p-4">
+          {photos.map((_, index) => (
+            <button
+              type="button"
+              data-dot
+              aria-label={`Photo ${index + 1}`}
+              aria-current={index === 0 ? 'true' : 'false'}
+              class="h-2 w-2 rounded-full bg-white/50 transition-all aria-[current=true]:w-5 aria-[current=true]:bg-white"
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+<script>
+  /**
+   * Fades between the photos every few seconds.
+   *
+   * Opacity rather than a sliding track: the images are all stacked in the
+   * same box already, so a cross-fade is two class changes and needs no
+   * measuring, no transform and nothing that breaks when the box is resized.
+   *
+   * It stops while the tab is hidden — an unwatched carousel decoding images
+   * in the background is pure waste — and while the pointer is over it or the
+   * keyboard is inside it, because something moving under a cursor that is
+   * about to click is a small act of hostility.
+   */
+  const INTERVAL_MS = 5000;
+
+  for (const carousel of document.querySelectorAll<HTMLElement>('[data-carousel]')) {
+    const slides = Array.from(carousel.querySelectorAll<HTMLImageElement>('[data-slide]'));
+    const dots = Array.from(carousel.querySelectorAll<HTMLButtonElement>('[data-dot]'));
+    if (slides.length < 2) continue;
+
+    // Honoured for the automatic part only: someone who has asked for less
+    // motion still gets to press a dot and see the photo they asked for.
+    const stillness = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    let current = 0;
+    let timer: number | undefined;
+
+    const show = (next: number) => {
+      slides[current].classList.replace('opacity-100', 'opacity-0');
+      slides[next].classList.replace('opacity-0', 'opacity-100');
+      dots[current]?.setAttribute('aria-current', 'false');
+      dots[next]?.setAttribute('aria-current', 'true');
+      current = next;
+    };
+
+    const stop = () => {
+      window.clearInterval(timer);
+      timer = undefined;
+    };
+
+    const start = () => {
+      if (timer !== undefined || stillness.matches || document.hidden) return;
+      timer = window.setInterval(() => show((current + 1) % slides.length), INTERVAL_MS);
+    };
+
+    dots.forEach((dot, index) =>
+      dot.addEventListener('click', () => {
+        show(index);
+        // Restarted rather than left running, so a photo chosen by hand gets
+        // the full interval instead of whatever was left of the last one.
+        stop();
+        start();
+      }),
+    );
+
+    carousel.addEventListener('mouseenter', stop);
+    carousel.addEventListener('mouseleave', start);
+    carousel.addEventListener('focusin', stop);
+    carousel.addEventListener('focusout', start);
+    document.addEventListener('visibilitychange', () => (document.hidden ? stop() : start()));
+    stillness.addEventListener('change', () => (stillness.matches ? stop() : start()));
+
+    start();
+  }
+</script>

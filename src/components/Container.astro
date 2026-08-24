@@ -1,0 +1,33 @@
+---
+/**
+ * The site has exactly three content widths, and they live here so that they
+ * can't quietly drift apart again:
+ *
+ *   wide    - grids, maps and index pages, plus the nav and footer, so that
+ *             the shell lines up with the widest thing underneath it.
+ *   reading - prose. Deliberately narrower: an article stretched to 1024px
+ *             runs past a comfortable line length and gets harder to read.
+ *   detail  - single records and forms. Narrow enough to feel focused, but
+ *             wide enough for a place's photos and map to breathe.
+ *
+ * Vertical padding stays with the caller, since it varies a lot more than
+ * width does and isn't a thing worth standardising.
+ */
+const WIDTHS = {
+  wide: 'max-w-5xl',
+  reading: 'max-w-3xl',
+  detail: 'max-w-3xl',
+} as const
+
+interface Props {
+  width?: keyof typeof WIDTHS
+  as?: string
+  class?: string
+}
+
+const { width = 'wide', as: Tag = 'div', class: extra = '' }: Props = Astro.props
+---
+
+<Tag class:list={['mx-auto px-4', WIDTHS[width], extra]}>
+  <slot />
+</Tag>
