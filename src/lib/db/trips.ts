@@ -134,6 +134,13 @@ export type TripDetail = TripSummary & {
 };
 
 export type TripEventInput = {
+  /**
+   * The row this entry already is, when the editor is sending back one it was
+   * given. Absent for a new entry. Preserved on save rather than replaced, so
+   * anything hanging off the entry — its photos — survives an edit; see
+   * `update`.
+   */
+  id?: string | null;
   kind: EventKind;
   entryId?: string | null;
   title?: string | null;
@@ -559,6 +566,7 @@ function isoDateOrNull(
 }
 
 type NormalisedEvent = {
+  id: string | null;
   kind: EventKind;
   entryId: string | null;
   title: string | null;
@@ -596,6 +604,7 @@ function normaliseEvents(input: TripEventInput[] | undefined): NormalisedEvent[]
     }
 
     return {
+      id: event.id?.trim() || null,
       kind: event.kind,
       entryId,
       title,
@@ -714,12 +723,22 @@ function chunked<T>(values: T[], size: number): T[][] {
   return chunks;
 }
 
-function eventStatements(tripId: string, events: NormalisedEvent[]) {
+/**
+ * Rows for the timeline, keyed by the ids the caller decided on.
+ *
+ * Upserted rather than inserted, because `update` reuses the id of an entry
+ * that was already there — see the note on preserving them. On create nothing
+ * conflicts and this is a plain insert.
+ */
+function eventStatements(
+  tripId: string,
+  events: (NormalisedEvent & { rowId: string })[],
+) {
   const db = getDb();
 
   return chunked(
     events.map((event, index) => ({
-      id: crypto.randomUUID(),
+      id: event.rowId,
       tripId,
       entryId: event.entryId,
       title: event.title,
@@ -731,7 +750,46 @@ function eventStatements(tripId: string, events: NormalisedEvent[]) {
       position: index,
     })),
     EVENTS_PER_INSERT,
-  ).map((chunk) => db.insert(tripEvent).values(chunk));
+  ).map((chunk) =>
+    db
+      .insert(tripEvent)
+      .values(chunk)
+      .onConflictDoUpdate({
+        target: tripEvent.id,
+        set: {
+          entryId: sql`excluded.entry_id`,
+          title: sql`excluded.title`,
+          note: sql`excluded.note`,
+          kind: sql`excluded.kind`,
+          startDate: sql`excluded.start_date`,
+          endDate: sql`excluded.end_date`,
+          position: sql`excluded.position`,
+        },
+      }),
+  );
+}
+
+/**
+ * Decides which rows an edit keeps and which are new.
+ *
+ * An id is honoured only if it is already an entry of *this* trip. Anything
+ * else — an id from another trip, one that has been deleted, the same id twice
+ * — becomes a new row instead of being trusted, because the upsert that
+ * follows would otherwise move somebody else's timeline entry onto this trip.
+ */
+function assignEventIds(
+  events: NormalisedEvent[],
+  known: Set<string>,
+): (NormalisedEvent & { rowId: string })[] {
+  const used = new Set<string>();
+
+  return events.map((event) => {
+    const reusable = event.id && known.has(event.id) && !used.has(event.id);
+    const rowId = reusable ? event.id! : crypto.randomUUID();
+    used.add(rowId);
+
+    return { ...event, rowId };
+  });
 }
 
 function packingStatements(
@@ -914,7 +972,7 @@ export async function create(
   // D1 has no interactive transactions; `batch` is the atomic equivalent.
   await runBatch([
     insertTrip,
-    ...eventStatements(id, normalised.events),
+    ...eventStatements(id, assignEventIds(normalised.events, new Set())),
     ...packingStatements(id, packing, 0),
   ] as BatchStatement[]);
 
@@ -942,6 +1000,35 @@ export async function update(
 
   const db = getDb();
 
+  /*
+   * The timeline is replaced on every save, but the rows are not.
+   *
+   * Deleting them all and re-inserting was simpler and was fine while an event
+   * was only its own columns. It stopped being fine the moment photos hung off
+   * one: a new id every save would orphan every photo on the trip each time
+   * the title was corrected. So an entry the editor sends back with its id
+   * keeps that id, entries without one are new, and whatever is no longer
+   * mentioned is deleted — which takes its photos with it, correctly.
+   */
+  const existing = await db
+    .select({ id: tripEvent.id })
+    .from(tripEvent)
+    .where(eq(tripEvent.tripId, id));
+
+  const rows = assignEventIds(
+    normalised.events,
+    new Set(existing.map((row) => row.id)),
+  );
+
+  const kept = new Set(rows.map((row) => row.rowId));
+  const dropped = existing.map((row) => row.id).filter((rowId) => !kept.has(rowId));
+
+  // Deleted by id rather than "everything not in this list": the ids are
+  // already here, and `not in (…)` would bind one variable per kept row.
+  const deletions = chunked(dropped, IDS_PER_QUERY).map((chunk) =>
+    db.delete(tripEvent).where(inArray(tripEvent.id, chunk)),
+  );
+
   await runBatch([
     db
       .update(trip)
@@ -953,8 +1040,8 @@ export async function update(
         updatedAt: new Date(),
       })
       .where(eq(trip.id, id)),
-    db.delete(tripEvent).where(eq(tripEvent.tripId, id)),
-    ...eventStatements(id, normalised.events),
+    ...deletions,
+    ...eventStatements(id, rows),
   ] as BatchStatement[]);
 
   return true;

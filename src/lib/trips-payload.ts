@@ -37,6 +37,7 @@ function parseEvents(value: unknown): TripEventInput[] | string {
     if (!isEventKind(raw.kind)) return 'Unknown timeline entry type';
     if (typeof raw.startDate !== 'string') return 'Every timeline entry needs a date';
 
+    const id = optionalString(raw.id);
     const entryId = optionalString(raw.entryId);
     const title = optionalString(raw.title);
     const note = optionalString(raw.note);
@@ -45,6 +46,7 @@ function parseEvents(value: unknown): TripEventInput[] | string {
     events.push({
       kind: raw.kind,
       startDate: raw.startDate,
+      ...(id !== undefined ? { id } : {}),
       ...(endDate !== undefined ? { endDate } : {}),
       ...(entryId !== undefined ? { entryId } : {}),
       ...(title !== undefined ? { title } : {}),

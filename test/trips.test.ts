@@ -530,6 +530,57 @@ describe('trips: packing lists', () => {
     expect(trip!.packing.map((item) => item.text)).toEqual(items);
   });
 
+  it('reuses a timeline row the editor sends back, and drops the rest', async () => {
+    const owner = await signedInUser();
+    const { id } = await create(owner, {
+      title: 'Pyrenees',
+      events: [
+        { kind: 'note', title: 'First', startDate: '2025-06-12' },
+        { kind: 'note', title: 'Second', startDate: '2025-06-13' },
+      ],
+    });
+
+    const before = (await getById(id, owner))!.events;
+
+    await update(id, owner, {
+      title: 'Pyrenees',
+      events: [
+        { id: before[0].id, kind: 'note', title: 'First, edited', startDate: '2025-06-12' },
+        { kind: 'note', title: 'Third', startDate: '2025-06-14' },
+      ],
+    });
+
+    const after = (await getById(id, owner))!.events;
+    expect(after.map((event) => event.title)).toEqual(['First, edited', 'Third']);
+    // The kept row is the same row, which is what photos hang off.
+    expect(after[0].id).toBe(before[0].id);
+    expect(after[1].id).not.toBe(before[1].id);
+  });
+
+  it('will not let an edit adopt a timeline row from another trip', async () => {
+    const owner = await signedInUser();
+    const theirs = await create(owner, {
+      title: 'Theirs',
+      events: [{ kind: 'note', title: 'Not yours', startDate: '2025-06-12' }],
+    });
+    const mine = await create(owner, { title: 'Mine' });
+
+    const [stolen] = (await getById(theirs.id, owner))!.events;
+
+    await update(mine.id, owner, {
+      title: 'Mine',
+      events: [{ id: stolen.id, kind: 'note', title: 'Mine now', startDate: '2025-06-12' }],
+    });
+
+    // The other trip keeps its row untouched, and this one made its own.
+    const other = await getById(theirs.id, owner);
+    expect(other!.events).toHaveLength(1);
+    expect(other!.events[0].title).toBe('Not yours');
+
+    const updated = await getById(mine.id, owner);
+    expect(updated!.events[0].id).not.toBe(stolen.id);
+  });
+
   it('keeps ticks when the trip itself is edited', async () => {    const owner = await signedInUser();
     const { id } = await create(owner, {
       title: 'Trip',

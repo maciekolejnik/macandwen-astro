@@ -407,6 +407,9 @@ const events = trip?.events ?? [];
         }
 
         events.push({
+          // Sent back so the row is updated rather than replaced, which is
+          // what keeps its photos attached across an edit.
+          id: row.dataset.eventId || null,
           kind: field<HTMLSelectElement>(row, '[data-event-kind]').value,
           startDate,
           endDate: field<HTMLInputElement>(row, '[data-event-end]').value || null,

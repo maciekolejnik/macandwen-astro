@@ -768,6 +768,50 @@ export const tripEvent = sqliteTable(
   ],
 );
 
+/**
+ * A photo on a trip, or on one entry of its timeline.
+ *
+ * One table for both, because they are the same thing photographed at
+ * different grain: `event_id` null is a photo of the trip, and set is a photo
+ * of that day's waterfall. Two tables would duplicate every column and every
+ * bit of upload plumbing to express a difference that is one nullable column.
+ *
+ * `url` holds an uploaded photo and a pasted link alike — the same decision as
+ * `entry_photo`, and the reason uploading needed no new column when it landed.
+ * See docs/features/photo-uploads.md.
+ */
+export const tripPhoto = sqliteTable(
+  "trip_photo",
+  {
+    id: text("id").primaryKey(),
+    tripId: text("trip_id")
+      .notNull()
+      .references(() => trip.id, { onDelete: "cascade" }),
+    // Cascades with the event, since a photo of a day that is gone has
+    // nothing left to illustrate. Kept alongside `trip_id` rather than being
+    // reached through the event, so the trip's whole gallery is one query.
+    eventId: text("event_id").references(() => tripEvent.id, {
+      onDelete: "cascade",
+    }),
+    url: text("url").notNull(),
+    caption: text("caption"),
+    position: integer("position").notNull(),
+    /** Measured by the editor as it resizes, so the page can reserve the right
+     * box before the image loads. Nullable for a pasted URL that failed to
+     * load — the same pair, and the same reasoning, as `entry_photo`. */
+    width: integer("width"),
+    height: integer("height"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [
+    // The gallery, and the per-event lookup, are both this index.
+    index("trip_photo_tripId_position_idx").on(table.tripId, table.position),
+    index("trip_photo_eventId_position_idx").on(table.eventId, table.position),
+  ],
+);
+
 export const tripRelations = relations(trip, ({ one, many }) => ({
   owner: one(user, {
     fields: [trip.userId],
@@ -776,6 +820,18 @@ export const tripRelations = relations(trip, ({ one, many }) => ({
   members: many(tripMember),
   packingItems: many(tripPackingItem),
   events: many(tripEvent),
+  photos: many(tripPhoto),
+}));
+
+export const tripPhotoRelations = relations(tripPhoto, ({ one }) => ({
+  trip: one(trip, {
+    fields: [tripPhoto.tripId],
+    references: [trip.id],
+  }),
+  event: one(tripEvent, {
+    fields: [tripPhoto.eventId],
+    references: [tripEvent.id],
+  }),
 }));
 
 export const tripMemberRelations = relations(tripMember, ({ one }) => ({
@@ -803,7 +859,7 @@ export const tripPackingItemRelations = relations(
   }),
 );
 
-export const tripEventRelations = relations(tripEvent, ({ one }) => ({
+export const tripEventRelations = relations(tripEvent, ({ one, many }) => ({
   trip: one(trip, {
     fields: [tripEvent.tripId],
     references: [trip.id],
@@ -812,4 +868,5 @@ export const tripEventRelations = relations(tripEvent, ({ one }) => ({
     fields: [tripEvent.entryId],
     references: [entry.id],
   }),
+  photos: many(tripPhoto),
 }));
