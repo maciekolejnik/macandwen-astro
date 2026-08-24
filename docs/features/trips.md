@@ -122,6 +122,43 @@ rows carry tick state, and a wholesale replace would untick a list somebody is
 halfway through. So packing has its own routes, and its own panel on the trip
 page, wired live.
 
+## Photos
+
+Two places, one mechanism. A trip has a gallery of its own, and every timeline
+entry has its own photos — a trip of pictures with nowhere to put them was the
+main thing missing from the first cut.
+
+Rows live in `trip_photo`, which points at a trip always and at an event
+sometimes:
+
+```
+trip_photo(id, trip_id, event_id, url, caption, width, height, position)
+```
+
+One table rather than two because the two are the same thing seen from
+different distances, and a single table means one release path, one cap check
+and one query when a trip is deleted. `event_id IS NULL` is the trip's own
+gallery; the first of those is the cover on the card.
+
+All of the machinery is `docs/features/photo-uploads.md`'s — the route, the
+bucket, the ledger, the on-device resize, the quota. Nothing here is new; see
+that document for how a file becomes a URL.
+
+Two consequences worth knowing about:
+
+**Timeline entries keep their ids across an edit.** `update` used to delete
+every `trip_event` row and write the new ones, which was fine when an event was
+its own fields and nothing else. It is not fine when photos hang off the row:
+every save would orphan them. So the editor sends each entry's id back, `update`
+upserts, and only entries that really went are deleted. An id is honoured only
+if it already belongs to *this* trip — otherwise sending someone else's id would
+move their entry onto your trip — and a repeated id in one payload is refused.
+
+**A photo can be on a trip and on a place at once**, which is the obvious thing
+to do with a picture of a waterfall you visited. So `releaseUploads` is asked
+about both tables before an object is deleted; dropping a photo from a trip
+leaves the place's copy alone.
+
 ## Sharing
 
 Two levels, one table.
@@ -189,6 +226,8 @@ which ids are real.
 | `src/pages/trips/` | Index, `new`, `[slug]`, `[slug]/edit` |
 | `src/pages/api/trips/` | `index`, `[id]`, `[id]/packing`, `[id]/members` |
 | `src/components/Trip*.astro` | Card, form, event row, timeline, packing, members |
+| `src/lib/photo-editor.ts` | The shared photo editor, also used by places |
+| `test/trip-photos.test.ts` | Photos: where they land, and when they are released |
 | `test/trips*.test.ts` | The database layer, the routes and the timeline |
 
 ## Dates
@@ -223,15 +262,16 @@ All of it requires a session, and answers `{ error }` on failure.
 
 In `trips-constants.ts`, so the browser can import them without pulling in
 Drizzle. 500 packing items, 500 timeline entries, 90 nights on any one entry,
-and 400 days of timeline rendered. None of them is a target — each is the point
+400 days of timeline rendered, 200 photos on a trip and 12 on any one entry.
+None of them is a target — each is the point
 past which the input is a mistake or an abuse rather than a holiday.
 
 ## What was left out
 
 Worth having, deliberately not in the first cut:
 
-- **Photos on a trip.** Entries already have them, and a trip's own gallery
-  wants thinking about before it gets a table.
+- **Lightbox.** A photo on the timeline opens in a tab. A proper viewer with
+  keys and swipes is a component, and one the whole site should share.
 - **A trip's map.** Every event with an entry has coordinates, so the pins are
   already there; it is a page, not a schema change.
 - **Trips on a place's page.** "Which trips did I use this place on" is a

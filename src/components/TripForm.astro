@@ -2,7 +2,13 @@
 import type { ImportableList, TripDetail } from '../lib/db/trips';
 import type { PlaceSummary } from '../lib/db/places';
 import TripEventRow from './TripEventRow.astro';
-import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH } from '../lib/trips-constants';
+import PhotoRow from './PhotoRow.astro';
+import {
+  DESCRIPTION_MAX_LENGTH,
+  MAX_PHOTOS_PER_EVENT,
+  MAX_PHOTOS_PER_TRIP,
+  TITLE_MAX_LENGTH,
+} from '../lib/trips-constants';
 
 interface Props {
   /** Absent when creating; the form posts instead of patching. */
@@ -159,6 +165,43 @@ const events = trip?.events ?? [];
   )}
 
   <fieldset class="mt-10">
+    <legend class="text-sm font-medium text-stone-700">Photos</legend>
+    <p class="mt-1 text-xs text-stone-500">
+      The trip's own pictures — the ones that are about the whole thing rather
+      than one afternoon of it. A photo of a particular day belongs on that
+      day's entry instead, where it will be shown alongside it.
+    </p>
+
+    <ul id="trip-photo-rows" class="mt-3 space-y-2">
+      {
+        (trip?.photos ?? []).map((photo) => (
+          <PhotoRow
+            url={photo.url}
+            caption={photo.caption}
+            width={photo.width}
+            height={photo.height}
+          />
+        ))
+      }
+    </ul>
+
+    <template id="trip-photo-template"><PhotoRow /></template>
+
+    <button
+      type="button"
+      id="add-trip-photo"
+      class="mt-3 rounded-lg border border-dashed border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-600 transition-colors hover:border-emerald-400 hover:text-emerald-700 disabled:opacity-50"
+    >
+      + Add a photo
+    </button>
+
+    <p class="mt-2 text-xs text-stone-400">
+      Up to {MAX_PHOTOS_PER_TRIP} on the trip and {MAX_PHOTOS_PER_EVENT} on each
+      timeline entry. Pictures are resized on your device before they are sent.
+    </p>
+  </fieldset>
+
+  <fieldset class="mt-10">
     <legend class="text-sm font-medium text-stone-700">Timeline</legend>
     <p class="mt-1 text-xs text-stone-500">
       One entry per thing. A stay spans its nights — set "until" to the morning
@@ -219,8 +262,16 @@ const events = trip?.events ?? [];
 </form>
 
 <script>
+  import { attachPhotoEditor, type PhotoEditor } from '../lib/photo-editor';
+  import { MAX_PHOTOS_PER_EVENT, MAX_PHOTOS_PER_TRIP } from '../lib/trips-constants';
+
   const form = document.getElementById('trip-form') as HTMLFormElement | null;
   const rows = document.getElementById('event-rows');
+  const galleryRows = document.getElementById('trip-photo-rows');
+  const galleryTemplate = document.getElementById(
+    'trip-photo-template',
+  ) as HTMLTemplateElement | null;
+  const addTripPhoto = document.getElementById('add-trip-photo');
   const addEvent = document.getElementById('add-event');
   const title = document.getElementById('trip-title') as HTMLInputElement | null;
   const start = document.getElementById('trip-start') as HTMLInputElement | null;
@@ -332,10 +383,51 @@ const events = trip?.events ?? [];
         previousDate || start.value;
 
       rows.appendChild(clone);
+      attachEventPhotos(row);
       paint();
 
       if (focus) field<HTMLInputElement>(row, '[data-event-place]').focus();
     };
+
+    /**
+     * A timeline entry's photos, one editor per row. Kept in a map rather than
+     * on the element because an editor is a closure over its own rows, and the
+     * row is only ever a key: when it is removed the entry goes with it.
+     */
+    const eventPhotos = new WeakMap<HTMLElement, PhotoEditor>();
+
+    const attachEventPhotos = (row: HTMLElement) => {
+      const photoRows = row.querySelector('[data-event-photo-rows]');
+      const photoTemplate = row.querySelector(
+        '[data-event-photo-template]',
+      ) as HTMLTemplateElement | null;
+      const addPhoto = row.querySelector('[data-add-event-photo]');
+      if (!photoRows || !photoTemplate || !addPhoto) return;
+
+      eventPhotos.set(
+        row,
+        attachPhotoEditor({
+          rows: photoRows as HTMLElement,
+          template: photoTemplate,
+          addButton: addPhoto as HTMLElement,
+          limit: () => MAX_PHOTOS_PER_EVENT,
+        }),
+      );
+    };
+
+    // The rows the server drew. Ones added later are wired as they are made.
+    for (const row of eventRows()) attachEventPhotos(row);
+
+    const tripPhotos =
+      galleryRows && galleryTemplate && addTripPhoto
+        ? attachPhotoEditor({
+            rows: galleryRows,
+            template: galleryTemplate,
+            addButton: addTripPhoto,
+            limit: () => MAX_PHOTOS_PER_TRIP,
+            mainLabel: 'Cover photo',
+          })
+        : null;
 
     addEvent.addEventListener('click', () => addRow());
 
@@ -381,6 +473,7 @@ const events = trip?.events ?? [];
       }
 
       const events = [] as Record<string, unknown>[];
+      const pendingPhotos = [] as Promise<unknown[]>[];
 
       for (const row of eventRows()) {
         const startDate = field<HTMLInputElement>(row, '[data-event-start]').value;
@@ -405,6 +498,12 @@ const events = trip?.events ?? [];
           field<HTMLInputElement>(row, '[data-event-place]').focus();
           return;
         }
+
+        // Collected before the loop moves on, because the editor is reached
+        // through the row and the row is what we have hold of here. Awaited in
+        // one pass afterwards so a slow measurement holds up one entry rather
+        // than the loop.
+        pendingPhotos.push(eventPhotos.get(row)?.collect() ?? Promise.resolve([]));
 
         events.push({
           // Sent back so the row is updated rather than replaced, which is
@@ -446,6 +545,18 @@ const events = trip?.events ?? [];
 
       save.disabled = true;
 
+      // The one place saving waits on the network: photos that were pasted and
+      // saved in the same breath still need measuring. Everything typed earlier
+      // was measured as it was typed, so this is normally already settled.
+      const [gallery, ...eventGalleries] = await Promise.all([
+        tripPhotos?.collect() ?? Promise.resolve([]),
+        ...pendingPhotos,
+      ]);
+
+      events.forEach((entry, index) => {
+        entry.photos = eventGalleries[index] ?? [];
+      });
+
       try {
         const response = await fetch(form.action, {
           method: tripId ? 'PATCH' : 'POST',
@@ -456,6 +567,7 @@ const events = trip?.events ?? [];
             startDate: start.value || null,
             endDate: end.value || null,
             events,
+            photos: gallery,
             ...(tripId ? {} : { packing: { lists, items } }),
           }),
         });

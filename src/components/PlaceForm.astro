@@ -515,13 +515,7 @@ const hint = 'mt-1 text-xs text-stone-500';
 
 <script>
   import { MAX_ATTRIBUTES, maxPhotosFor, type Kind } from '../lib/places-constants';
-  import { putPhoto, resizeForUpload } from '../lib/photo-upload';
-
-  type Size = { width: number; height: number };
-
-  /** Long enough for a large photo on a phone connection, short enough that a
-   * dead host does not hold the save hostage. */
-  const MEASURE_TIMEOUT_MS = 8000;
+  import { attachPhotoEditor } from '../lib/photo-editor';
 
   const form = document.getElementById('place-form') as HTMLFormElement | null;
   const rows = document.getElementById('photo-rows');
@@ -629,8 +623,6 @@ const hint = 'mt-1 text-xs text-stone-500';
       if (errorBox) errorBox.hidden = true;
     };
 
-    const photoRows = () => [...rows.querySelectorAll<HTMLLIElement>('[data-photo-row]')];
-
     /** What this entry is, which is a consequence of the two checkboxes rather
      * than a thing anyone picks — the same rule the server applies. */
     const currentKind = (): Kind =>
@@ -645,232 +637,12 @@ const hint = 'mt-1 text-xs text-stone-500';
     const photoLimit = () =>
       unlimitedPhotos ? Infinity : maxPhotosFor(currentKind());
 
-    /** The ends have nowhere to move to, and only the first photo is the one
-     * that gets used as the picture — so it is worth saying which that is. */
-    const paint = () => {
-      const all = photoRows();
-
-      all.forEach((row, index) => {
-        row.querySelector<HTMLButtonElement>('[data-move-up]')!.disabled = index === 0;
-        row.querySelector<HTMLButtonElement>('[data-move-down]')!.disabled =
-          index === all.length - 1;
-        row.querySelector<HTMLParagraphElement>('[data-photo-position]')!.textContent =
-          index === 0 ? 'Main photo' : '';
-      });
-
-      addPhoto.toggleAttribute('disabled', all.length >= photoLimit());
-    };
-
-    const addRow = (focus = true) => {
-      const row = template.content.firstElementChild!.cloneNode(true) as HTMLLIElement;
-      rows.appendChild(row);
-      paint();
-      if (focus) row.querySelector<HTMLInputElement>('[data-photo-url]')!.focus();
-
-      return row;
-    };
-
-    /**
-     * A photo's shape is stored so the page can reserve its box before the
-     * image arrives, and the browser is the only thing here that knows it: the
-     * file lives on another host, so measuring it on the server would mean
-     * fetching it, while the browser is about to load it anyway.
-     *
-     * Keyed by URL and never evicted, so editing a caption, reordering rows or
-     * saving twice measures nothing again. A failure is cached as firmly as a
-     * success — a URL that does not load will not load on the second attempt
-     * either, and null is a perfectly good answer.
-     */
-    const measurements = new Map<string, Promise<Size | null>>();
-
-    // What the server already knows, so an entry being edited does not
-    // re-measure photos that were measured when they were added.
-    for (const row of photoRows()) {
-      const url = row.querySelector<HTMLInputElement>('[data-photo-url]')!.value.trim();
-      const width = Number(row.dataset.photoWidth);
-      const height = Number(row.dataset.photoHeight);
-      if (url && width > 0 && height > 0) {
-        measurements.set(url, Promise.resolve({ width, height }));
-      }
-    }
-
-    const measure = (url: string) => {
-      const known = measurements.get(url);
-      if (known) return known;
-
-      const pending = new Promise<Size | null>((resolve) => {
-        const image = new Image();
-        let settled = false;
-        const settle = (size: Size | null) => {
-          if (settled) return;
-          settled = true;
-          resolve(size);
-        };
-
-        // A host that accepts the connection and then says nothing would
-        // otherwise hang the save for as long as it felt like.
-        const timer = setTimeout(() => settle(null), MEASURE_TIMEOUT_MS);
-        image.addEventListener('load', () => {
-          clearTimeout(timer);
-          settle(
-            image.naturalWidth > 0 && image.naturalHeight > 0
-              ? { width: image.naturalWidth, height: image.naturalHeight }
-              : null,
-          );
-        });
-        image.addEventListener('error', () => {
-          clearTimeout(timer);
-          settle(null);
-        });
-
-        image.src = url;
-      });
-
-      measurements.set(url, pending);
-
-      return pending;
-    };
-
-    const preview = (row: HTMLElement, url: string) => {
-      const image = row.querySelector<HTMLImageElement>('[data-photo-preview]')!;
-      if (url) image.src = url;
-      image.hidden = !url;
-    };
-
-    const say = (row: HTMLElement, message: string) => {
-      row.querySelector<HTMLParagraphElement>('[data-photo-status]')!.textContent =
-        message;
-    };
-
-    const upload = async (row: HTMLElement, file: File) => {
-      const button = row.querySelector<HTMLButtonElement>('[data-upload-photo]')!;
-      const field = row.querySelector<HTMLInputElement>('[data-photo-url]')!;
-
-      button.disabled = true;
-      say(row, 'Preparing…');
-
-      try {
-        const { blob, width, height } = await resizeForUpload(file, () =>
-          say(row, 'Converting from HEIC — this can take a few seconds…'),
-        );
-
-        say(row, 'Uploading…');
-        const result = await putPhoto(blob);
-
-        if (!result.ok) {
-          say(row, result.error);
-          return;
-        }
-
-        field.value = result.url;
-        // Already measured, on the file itself: the upload knows the shape it
-        // wrote, so saving never has to load the photo back to learn it.
-        measurements.set(result.url, Promise.resolve({ width, height }));
-        preview(row, result.url);
-        say(row, '');
-      } catch (error) {
-        // The message is deliberately vague — a visitor cannot act on a wasm
-        // fault — but the console gets the real thing, because "could not be
-        // read" covers everything from a corrupt file to a decoder that
-        // failed to load, and those want telling apart.
-        console.error('Photo upload failed', error);
-        say(row, 'That file could not be read. Try a JPEG, PNG or WebP.');
-      } finally {
-        button.disabled = false;
-      }
-    };
-
-    /**
-     * Spreads a batch of picked files across rows: the first lands in the row
-     * whose Upload button was pressed, and every other one gets a row of its
-     * own. Someone back from a trip has thirty photos to add, and doing that a
-     * click at a time is thirty rounds of the same four gestures.
-     *
-     * Sequential rather than `Promise.all`, deliberately. Resizing is canvas
-     * and — for HEIC — wasm work on the main thread, so twenty at once would
-     * lock the tab solid for the length of the whole batch and finish no
-     * sooner. One at a time also means each row's status line is telling the
-     * truth about what is happening right now.
-     *
-     * A file that fails takes its own row down with it and nothing else: the
-     * row keeps its message, and the rest of the batch carries on. Losing
-     * twenty-nine good photos to one corrupt one would be a poor trade.
-     */
-    const uploadAll = async (first: HTMLElement, files: File[]) => {
-      // The cap is counted against rows, not files, because the rows already
-      // present — pasted links included — are what the server will be asked to
-      // save. Anything over it is refused here rather than at the far end of a
-      // long upload.
-      const room = photoLimit() - photoRows().length + 1;
-      const accepted = files.slice(0, Math.max(room, 0));
-      const dropped = files.length - accepted.length;
-
-      const targets = [first, ...accepted.slice(1).map(() => addRow(false))];
-
-      for (const [index, file] of accepted.entries()) {
-        await upload(targets[index], file);
-      }
-
-      if (dropped > 0) {
-        say(
-          first,
-          `Only ${accepted.length} would fit — ${dropped} ${
-            dropped === 1 ? 'photo was' : 'photos were'
-          } left out.`,
-        );
-      }
-    };
-
-    // Measuring as the URL is typed rather than only on save, so the request
-    // overlaps with the rest of the form being filled in and submitting is
-    // still instant. `change` rather than `input`: a URL is not worth loading
-    // halfway through being typed.
-    rows.addEventListener('change', (event) => {
-      const field = event.target as HTMLElement;
-      if (!field.matches('[data-photo-url]')) return;
-
-      const url = (field as HTMLInputElement).value.trim();
-      if (url) void measure(url);
-
-      const row = field.closest<HTMLLIElement>('[data-photo-row]');
-      if (row) preview(row, url);
-    });
-
-    // Picking files is the other half of the same listener: `change` is what
-    // a file input fires too.
-    rows.addEventListener('change', (event) => {
-      const field = event.target as HTMLInputElement;
-      if (!field.matches('[data-photo-file]')) return;
-
-      const row = field.closest<HTMLLIElement>('[data-photo-row]');
-      const files = Array.from(field.files ?? []);
-      // Cleared so choosing the same file again still fires a change.
-      field.value = '';
-      if (row && files.length) void uploadAll(row, files);
-    });
-
-    paint();
-    addPhoto.addEventListener('click', () => addRow());
-
-    // One listener on the container, so rows added later need no wiring.
-    rows.addEventListener('click', (event) => {
-      const button = (event.target as HTMLElement).closest('button');
-      const row = (event.target as HTMLElement).closest<HTMLLIElement>('[data-photo-row]');
-      if (!button || !row) return;
-
-      if (button.hasAttribute('data-upload-photo')) {
-        row.querySelector<HTMLInputElement>('[data-photo-file]')!.click();
-      } else if (button.hasAttribute('data-remove-photo')) {
-        row.remove();
-      } else if (button.hasAttribute('data-move-up')) {
-        const previous = row.previousElementSibling;
-        if (previous) rows.insertBefore(row, previous);
-      } else if (button.hasAttribute('data-move-down')) {
-        const next = row.nextElementSibling;
-        if (next) rows.insertBefore(next, row);
-      }
-
-      paint();
+    const photos = attachPhotoEditor({
+      rows,
+      template,
+      addButton: addPhoto,
+      limit: photoLimit,
+      mainLabel: 'Main photo',
     });
 
     /**
@@ -958,8 +730,8 @@ const hint = 'mt-1 text-xs text-stone-500';
     isActivity.addEventListener('change', paintSections);
     // Ticking "something to do" raises the photo ceiling, so the Add button
     // has to be asked again whether it is still out of room.
-    isLocation.addEventListener('change', paint);
-    isActivity.addEventListener('change', paint);
+    isLocation.addEventListener('change', photos.refresh);
+    isActivity.addEventListener('change', photos.refresh);
 
     /**
      * Accepts `42.1, 2.7`, `42.1 2.7` and the `42.1,2.7` that a URL gives you.
@@ -1025,26 +797,7 @@ const hint = 'mt-1 text-xs text-stone-500';
       // timeout bounds the wait and a photo simply saves unmeasured.
       save.disabled = true;
 
-      const photos = (
-        await Promise.all(
-          photoRows().map(async (row) => {
-            const url = row
-              .querySelector<HTMLInputElement>('[data-photo-url]')!
-              .value.trim();
-            const caption = row
-              .querySelector<HTMLInputElement>('[data-photo-caption]')!
-              .value.trim();
-            const size = url ? await measure(url) : null;
-
-            return {
-              url,
-              caption,
-              width: size?.width ?? null,
-              height: size?.height ?? null,
-            };
-          }),
-        )
-      ).filter((photo) => photo.url.length > 0);
+      const collectedPhotos = await photos.collect();
 
       // Kilometres are what a walk is described in; metres are what gets
       // stored, so the conversion happens once, here.
@@ -1090,7 +843,7 @@ const hint = 'mt-1 text-xs text-stone-500';
               attributes: attributesFor('activity'),
             }
           : null,
-        photos,
+        photos: collectedPhotos,
       };
 
       try {

@@ -18,6 +18,7 @@ function anEvent(overrides: Partial<TripEventSummary>): TripEventSummary {
     endDate: null,
     position: 0,
     entry: null,
+    photos: [],
     ...overrides,
   };
 }

@@ -96,6 +96,33 @@ const { days, truncated } = buildTimeline(trip);
                     {event.note}
                   </p>
                 )}
+
+                {/*
+                  A strip rather than the trip's own columns: an entry is one
+                  line of a day, and photos that grew to fill the width would
+                  turn the timeline into a gallery with dates in it. Fixed
+                  height, natural widths, and it scrolls sideways when there
+                  are more than fit.
+                */}
+                {event.photos.length > 0 && (
+                  <ul class="mt-3 flex gap-2 overflow-x-auto pb-1">
+                    {event.photos.map((photo) => (
+                      <li class="shrink-0">
+                        <a href={photo.url} target="_blank" rel="noreferrer">
+                          <img
+                            src={photo.url}
+                            alt={photo.caption ?? ''}
+                            title={photo.caption ?? undefined}
+                            loading="lazy"
+                            width={photo.width ?? undefined}
+                            height={photo.height ?? undefined}
+                            class="h-24 w-auto rounded-lg border border-stone-200 bg-stone-100 object-cover"
+                          />
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </li>
             ))}
           </ul>

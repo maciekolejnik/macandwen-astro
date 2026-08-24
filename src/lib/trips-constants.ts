@@ -185,3 +185,15 @@ export function formatDayHeading(value: string): string {
     timeZone: 'UTC',
   });
 }
+
+/**
+ * Photos, per trip and per timeline entry.
+ *
+ * A trip is a whole holiday, so its gallery is allowed to be a gallery; one
+ * day of it is a moment, and thirty pictures of the same waterfall is a
+ * camera roll rather than a timeline. The per-trip ceiling counts the gallery
+ * and every entry's photos together, since it exists to keep one trip from
+ * becoming somebody's photo album and the total is what costs storage.
+ */
+export const MAX_PHOTOS_PER_EVENT = 12;
+export const MAX_PHOTOS_PER_TRIP = 200;

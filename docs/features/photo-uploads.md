@@ -11,7 +11,9 @@ This is the other half: choose a file, and it ends up in the same `url` column.
 | Bucket rules, keys, quota accounting | `src/lib/media.ts` |
 | The route that takes a file | `src/pages/api/uploads.ts` |
 | Serving uploads in local development | `src/pages/media/[...key].ts` |
-| Resize, upload, preview | the client script in `src/components/PlaceForm.astro` |
+| HEIC decode, resize, `putPhoto` | `src/lib/photo-upload.ts` |
+| The editor: rows, ordering, batch upload, measuring | `src/lib/photo-editor.ts` |
+| One row's markup | `src/components/PhotoRow.astro` |
 | The ledger | `upload` in `src/lib/db/schema.ts`, migration `0010` |
 | Limits | `src/lib/places-constants.ts` |
 
@@ -68,6 +70,24 @@ marks its own row and the batch carries on, because losing twenty-nine good
 photos to one corrupt one would be a poor trade. Anything over the per-entry
 cap is refused before it is sent rather than at the end of a long upload.
 
+## Who uses it
+
+Places first, trips second, and neither of them owns it.
+
+`attachPhotoEditor` is handed a `<ul>`, a `<template>`, an Add button and a
+ceiling, and wires up everything between a file on a phone and a URL in a field.
+A place's editor is one instance; a trip runs one for its own gallery and one
+for every timeline entry on the page, which is why nothing in there is found by
+`id` and why the whole thing is a closure rather than a module of globals.
+
+The measurement cache is the single exception — module-level, shared by every
+instance. Putting the same photograph on the trip and on the day it was taken is
+the obvious thing to do, and it should cost one `Image.decode` rather than two.
+
+`POST /api/uploads` never learned about any of this. It takes a body, checks the
+session, the type, the size and the quota, and answers with a URL; trips reuse
+it unchanged.
+
 ## Keys
 
 ```
@@ -76,6 +96,12 @@ images/places/<user id>/<uuid>.webp
 
 `images/posts/<slug>/…` is the bucket's existing convention for the blog, so
 places get their own prefix beside it.
+
+**Trips upload under that same prefix**, which is now a slight lie in the name.
+It stays that way on purpose: `keyForUrl` decides what may be deleted by testing
+for this prefix, so renaming it would strand every URL already saved and put
+those objects beyond the reach of the release path forever. The prefix is a
+storage detail, not a statement about what the photo is of.
 
 **The name is random.** Two people uploading `IMG_1234.jpg` must not collide,
 and a guessable key on a public bucket is a way to read a photo before its entry

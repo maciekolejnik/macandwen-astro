@@ -8,12 +8,14 @@ import {
   locationDetail,
   packingList,
   packingListItem,
+  entryPhoto,
   packingListItemOption,
   packingListOption,
   trip,
   tripEvent,
   tripMember,
   tripPackingItem,
+  tripPhoto,
   user,
 } from './schema';
 import {
@@ -21,7 +23,8 @@ import {
   listOwned as listOwnedPackingLists,
 } from './packing-lists';
 import type { PackingListSummary } from './packing-lists';
-import { slugify } from '../places-constants';
+import { releaseUploads } from '../media';
+import { CAPTION_MAX_LENGTH, slugify, URL_MAX_LENGTH } from '../places-constants';
 import {
   DESCRIPTION_MAX_LENGTH,
   EVENT_TITLE_MAX_LENGTH,
@@ -29,6 +32,8 @@ import {
   MAX_EVENTS,
   MAX_EVENT_NIGHTS,
   MAX_ITEMS,
+  MAX_PHOTOS_PER_EVENT,
+  MAX_PHOTOS_PER_TRIP,
   NOTE_MAX_LENGTH,
   TITLE_MAX_LENGTH,
   daysBetween,
@@ -69,6 +74,14 @@ export type TripEventEntry = {
   typeLabel: string | null;
 };
 
+export type TripPhotoSummary = {
+  id: string;
+  url: string;
+  caption: string | null;
+  width: number | null;
+  height: number | null;
+};
+
 export type TripEventSummary = {
   id: string;
   kind: EventKind;
@@ -82,6 +95,7 @@ export type TripEventSummary = {
   endDate: string | null;
   position: number;
   entry: TripEventEntry | null;
+  photos: TripPhotoSummary[];
 };
 
 export type TripPackingItemSummary = {
@@ -125,12 +139,24 @@ export type TripSummary = {
   packedCount: number;
   /** People other than the owner. */
   memberCount: number;
+  /** The first of the trip's own photos, or null. */
+  coverUrl: string | null;
 };
 
 export type TripDetail = TripSummary & {
   events: TripEventSummary[];
   packing: TripPackingItemSummary[];
   members: TripMemberSummary[];
+  /** Photos of the trip itself. A timeline entry's own photos are on the
+   * entry — see `TripEventSummary.photos`. */
+  photos: TripPhotoSummary[];
+};
+
+export type TripPhotoInput = {
+  url: string;
+  caption?: string | null;
+  width?: number | null;
+  height?: number | null;
 };
 
 export type TripEventInput = {
@@ -147,6 +173,7 @@ export type TripEventInput = {
   note?: string | null;
   startDate: string;
   endDate?: string | null;
+  photos?: TripPhotoInput[];
 };
 
 export type TripPackingInput = {
@@ -171,6 +198,8 @@ export type TripInput = {
   startDate?: string | null;
   endDate?: string | null;
   events?: TripEventInput[];
+  /** Photos of the trip itself, replaced wholesale on save like the timeline. */
+  photos?: TripPhotoInput[];
   /** Only honoured on create; afterwards packing is edited on its own routes,
    * because those rows carry tick state a wholesale replace would lose. */
   packing?: TripPackingInput;
@@ -246,6 +275,21 @@ const memberCount = sql<number>`(
 )`;
 
 /**
+ * The first of the trip's own photos, for the card on the index. A subquery
+ * beside the counts rather than a join, so listing trips stays one round trip
+ * and a trip with no photos still comes back.
+ *
+ * Deliberately only the gallery: a card showing a photo of one afternoon,
+ * picked by whichever entry happened to sort first, would be a strange thing
+ * to look at.
+ */
+const coverUrl = sql<string | null>`(
+  select ${tripPhoto.url} from ${tripPhoto}
+  where ${tripPhoto.tripId} = ${trip.id} and ${tripPhoto.eventId} is null
+  order by ${tripPhoto.position} asc limit 1
+)`;
+
+/**
  * The viewer's membership, folded into the same query as the trip so an access
  * check is never a second round trip. Null for the owner, who has no row.
  */
@@ -276,6 +320,7 @@ function summarySelection(viewerId: string | undefined) {
     itemCount,
     packedCount,
     memberCount,
+    coverUrl,
   };
 }
 
@@ -295,6 +340,7 @@ type SummaryRow = {
   itemCount: number;
   packedCount: number;
   memberCount: number;
+  coverUrl: string | null;
 };
 
 /** Returns null when the viewer may not see the trip at all. */
@@ -390,7 +436,55 @@ export function getSummaryBySlug(
 const locationType = alias(entryType, 'trip_location_type');
 const activityType = alias(entryType, 'trip_activity_type');
 
+/**
+ * Every photo on a trip, the gallery and the timeline's alike, grouped by what
+ * they hang off. One query rather than one per entry: a trip with a photo on
+ * each of thirty days would otherwise be thirty round trips to render a page.
+ */
+export async function photosFor(tripId: string): Promise<{
+  gallery: TripPhotoSummary[];
+  byEvent: Map<string, TripPhotoSummary[]>;
+}> {
+  const rows = await getDb()
+    .select({
+      id: tripPhoto.id,
+      eventId: tripPhoto.eventId,
+      url: tripPhoto.url,
+      caption: tripPhoto.caption,
+      width: tripPhoto.width,
+      height: tripPhoto.height,
+    })
+    .from(tripPhoto)
+    .where(eq(tripPhoto.tripId, tripId))
+    .orderBy(asc(tripPhoto.position));
+
+  const gallery: TripPhotoSummary[] = [];
+  const byEvent = new Map<string, TripPhotoSummary[]>();
+
+  for (const row of rows) {
+    const photo = {
+      id: row.id,
+      url: row.url,
+      caption: row.caption,
+      width: row.width,
+      height: row.height,
+    };
+
+    if (!row.eventId) {
+      gallery.push(photo);
+      continue;
+    }
+
+    const bucket = byEvent.get(row.eventId);
+    if (bucket) bucket.push(photo);
+    else byEvent.set(row.eventId, [photo]);
+  }
+
+  return { gallery, byEvent };
+}
+
 export async function eventsFor(tripId: string): Promise<TripEventSummary[]> {
+  const photos = await photosFor(tripId);
   const rows = await getDb()
     .select({
       id: tripEvent.id,
@@ -443,6 +537,7 @@ export async function eventsFor(tripId: string): Promise<TripEventSummary[]> {
           typeLabel: row.locationLabel ?? row.activityLabel ?? null,
         }
       : null,
+    photos: photos.byEvent.get(row.id) ?? [],
   }));
 }
 
@@ -514,13 +609,14 @@ export async function membersFor(
 }
 
 async function detailFor(summary: TripSummary): Promise<TripDetail> {
-  const [events, packing, members] = await Promise.all([
+  const [events, packing, members, photos] = await Promise.all([
     eventsFor(summary.id),
     packingFor(summary.id),
     membersFor(summary.id, summary.ownerId),
+    photosFor(summary.id),
   ]);
 
-  return { ...summary, events, packing, members };
+  return { ...summary, events, packing, members, photos: photos.gallery };
 }
 
 export async function getById(
@@ -565,6 +661,54 @@ function isoDateOrNull(
   return value;
 }
 
+type NormalisedPhoto = {
+  url: string;
+  caption: string | null;
+  width: number | null;
+  height: number | null;
+};
+
+/**
+ * Photos are validated exactly as a place's are — same ceilings on the link
+ * and the caption, same insistence on a scheme — because they are the same
+ * column holding the same two kinds of thing, an upload and a pasted link.
+ */
+function normalisePhotos(
+  input: TripPhotoInput[] | undefined,
+  limit: number,
+  tooMany: string,
+): NormalisedPhoto[] {
+  const photos = (input ?? [])
+    .map((photo) => ({
+      url: photo.url?.trim() ?? '',
+      caption: trimmedOrNull(photo.caption, CAPTION_MAX_LENGTH, 'A caption'),
+      width: positiveIntOrNull(photo.width),
+      height: positiveIntOrNull(photo.height),
+    }))
+    // A blank row is somebody who added one and changed their mind, not an
+    // error worth refusing the save over.
+    .filter((photo) => photo.url.length > 0);
+
+  if (photos.length > limit) invalid(tooMany);
+
+  for (const photo of photos) {
+    if (photo.url.length > URL_MAX_LENGTH) invalid('That photo link is too long');
+    if (!/^https?:\/\//i.test(photo.url)) {
+      invalid('Photo links must start with http:// or https://');
+    }
+  }
+
+  return photos;
+}
+
+/** Half a pair reserves the wrong box, so a size is both numbers or neither. */
+function positiveIntOrNull(value: number | null | undefined): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  const rounded = Math.round(value);
+
+  return rounded > 0 ? rounded : null;
+}
+
 type NormalisedEvent = {
   id: string | null;
   kind: EventKind;
@@ -573,6 +717,7 @@ type NormalisedEvent = {
   note: string | null;
   startDate: string;
   endDate: string | null;
+  photos: NormalisedPhoto[];
 };
 
 function normaliseEvents(input: TripEventInput[] | undefined): NormalisedEvent[] {
@@ -612,6 +757,11 @@ function normaliseEvents(input: TripEventInput[] | undefined): NormalisedEvent[]
       startDate: event.startDate,
       // A stay that ends the day it starts is a day, not a night.
       endDate: endDate && daysBetween(event.startDate, endDate) > 0 ? endDate : null,
+      photos: normalisePhotos(
+        event.photos,
+        MAX_PHOTOS_PER_EVENT,
+        `At most ${MAX_PHOTOS_PER_EVENT} photos on one timeline entry`,
+      ),
     };
   });
 }
@@ -622,6 +772,7 @@ type NormalisedInput = {
   startDate: string | null;
   endDate: string | null;
   events: NormalisedEvent[];
+  photos: NormalisedPhoto[];
 };
 
 export function normaliseInput(input: TripInput): NormalisedInput {
@@ -636,6 +787,20 @@ export function normaliseInput(input: TripInput): NormalisedInput {
     invalid('The trip cannot end before it starts');
   }
 
+  const events = normaliseEvents(input.events);
+  const photos = normalisePhotos(
+    input.photos,
+    MAX_PHOTOS_PER_TRIP,
+    `A trip cannot have more than ${MAX_PHOTOS_PER_TRIP} photos`,
+  );
+
+  // Counted together, because the ceiling is about what one trip costs in
+  // storage and the gallery and the timeline spend from the same purse.
+  const total = photos.length + events.reduce((sum, e) => sum + e.photos.length, 0);
+  if (total > MAX_PHOTOS_PER_TRIP) {
+    invalid(`A trip cannot have more than ${MAX_PHOTOS_PER_TRIP} photos`);
+  }
+
   return {
     title,
     description: trimmedOrNull(
@@ -645,7 +810,8 @@ export function normaliseInput(input: TripInput): NormalisedInput {
     ),
     startDate,
     endDate,
-    events: normaliseEvents(input.events),
+    events,
+    photos,
   };
 }
 
@@ -716,6 +882,9 @@ const ITEMS_PER_INSERT = rowsPerInsert(6);
 /** Same cap, read side: an `in (...)` binds one variable per id. */
 const IDS_PER_QUERY = 90;
 
+// id, tripId, eventId, url, caption, position, width, height.
+const PHOTOS_PER_INSERT = rowsPerInsert(8);
+
 function chunked<T>(values: T[], size: number): T[][] {
   const chunks: T[][] = [];
   for (let i = 0; i < values.length; i += size) chunks.push(values.slice(i, i + size));
@@ -767,6 +936,82 @@ function eventStatements(
         },
       }),
   );
+}
+
+/**
+ * Every photo the save is storing: the trip's own gallery first, then each
+ * timeline entry's, pointed at the row id that entry ended up with.
+ *
+ * `position` is global rather than per event, which costs nothing — the reads
+ * group by `event_id` anyway — and keeps one counter instead of two.
+ */
+function photoStatements(
+  tripId: string,
+  gallery: NormalisedPhoto[],
+  events: (NormalisedEvent & { rowId: string })[],
+) {
+  const db = getDb();
+  const rows = [
+    ...gallery.map((photo) => ({ photo, eventId: null as string | null })),
+    ...events.flatMap((event) =>
+      event.photos.map((photo) => ({ photo, eventId: event.rowId })),
+    ),
+  ].map((row, index) => ({
+    id: crypto.randomUUID(),
+    tripId,
+    eventId: row.eventId,
+    url: row.photo.url,
+    caption: row.photo.caption,
+    position: index,
+    width: row.photo.width,
+    height: row.photo.height,
+  }));
+
+  return chunked(rows, PHOTOS_PER_INSERT).map((chunk) =>
+    db.insert(tripPhoto).values(chunk),
+  );
+}
+
+/** The URLs a trip's photos point at, for deciding what to release. */
+function photoUrlsOf(tripId: string): Promise<string[]> {
+  return getDb()
+    .select({ url: tripPhoto.url })
+    .from(tripPhoto)
+    .where(eq(tripPhoto.tripId, tripId))
+    .then((rows) => rows.map((row) => row.url));
+}
+
+/**
+ * Which of these URLs something still points at, asked *after* the rows have
+ * gone so the answer counts only survivors.
+ *
+ * Both tables are asked, because the same upload can sit on a trip and on a
+ * place — the obvious thing to do with a photo of a waterfall is to put it on
+ * the waterfall too — and releasing it when the trip drops it would quietly
+ * break the place.
+ */
+async function referencedUrls(urls: string[]): Promise<Set<string>> {
+  if (urls.length === 0) return new Set();
+
+  const db = getDb();
+  const found = new Set<string>();
+
+  for (const chunk of chunked(urls, IDS_PER_QUERY)) {
+    const [onTrips, onPlaces] = await Promise.all([
+      db
+        .select({ url: tripPhoto.url })
+        .from(tripPhoto)
+        .where(inArray(tripPhoto.url, chunk)),
+      db
+        .select({ url: entryPhoto.url })
+        .from(entryPhoto)
+        .where(inArray(entryPhoto.url, chunk)),
+    ]);
+
+    for (const row of [...onTrips, ...onPlaces]) found.add(row.url);
+  }
+
+  return found;
 }
 
 /**
@@ -970,10 +1215,13 @@ export async function create(
   });
 
   // D1 has no interactive transactions; `batch` is the atomic equivalent.
+  const eventRows = assignEventIds(normalised.events, new Set());
+
   await runBatch([
     insertTrip,
-    ...eventStatements(id, assignEventIds(normalised.events, new Set())),
+    ...eventStatements(id, eventRows),
     ...packingStatements(id, packing, 0),
+    ...photoStatements(id, normalised.photos, eventRows),
   ] as BatchStatement[]);
 
   return { id, slug };
@@ -1029,6 +1277,10 @@ export async function update(
     db.delete(tripEvent).where(inArray(tripEvent.id, chunk)),
   );
 
+  // Read before the batch replaces them, so what the save drops can be
+  // released afterwards.
+  const before = await photoUrlsOf(id);
+
   await runBatch([
     db
       .update(trip)
@@ -1042,7 +1294,21 @@ export async function update(
       .where(eq(trip.id, id)),
     ...deletions,
     ...eventStatements(id, rows),
+    // Photos are replaced wholesale like the timeline: they carry no state of
+    // their own, unlike a packing item's tick, so there is nothing to lose.
+    db.delete(tripPhoto).where(eq(tripPhoto.tripId, id)),
+    ...photoStatements(id, normalised.photos, rows),
   ] as BatchStatement[]);
+
+  const keptUrls = new Set([
+    ...normalised.photos.map((photo) => photo.url),
+    ...rows.flatMap((row) => row.photos.map((photo) => photo.url)),
+  ]);
+
+  await releaseUploads(
+    before.filter((url) => !keptUrls.has(url)),
+    referencedUrls,
+  );
 
   return true;
 }
@@ -1051,12 +1317,21 @@ export async function update(
 export async function remove(id: string, viewer: Viewer): Promise<boolean> {
   if (!viewer?.id) return false;
 
+  const photos = await photoUrlsOf(id);
+
   const result = await getDb()
     .delete(trip)
     .where(and(eq(trip.id, id), eq(trip.userId, viewer.id)))
     .returning({ id: trip.id });
 
-  return result.length > 0;
+  if (result.length === 0) return false;
+
+  // The rows went with the trip, by cascade. Their objects have to be asked to
+  // go, and only after the delete actually happened — a refused delete must
+  // not take the photos of a trip that is still there.
+  await releaseUploads(photos, referencedUrls);
+
+  return true;
 }
 
 /**

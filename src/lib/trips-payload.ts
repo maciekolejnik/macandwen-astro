@@ -8,6 +8,7 @@ import type {
   TripEventInput,
   TripInput,
   TripPackingInput,
+  TripPhotoInput,
 } from './db/trips';
 import { MAX_EVENTS, MAX_ITEMS, isEventKind } from './trips-constants';
 
@@ -23,6 +24,33 @@ function optionalString(value: unknown): string | null | undefined {
   if (value === null) return null;
 
   return typeof value === 'string' ? value : undefined;
+}
+
+/**
+ * Photos are lenient about the numbers and strict about the link: a width that
+ * arrives as a string is simply not a measurement, which the row survives
+ * without, while a URL is the whole point of the row.
+ */
+function parsePhotos(value: unknown): TripPhotoInput[] | string {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) return 'Photos must be a list';
+
+  const photos: TripPhotoInput[] = [];
+
+  for (const raw of value) {
+    if (!isObject(raw)) return 'Each photo must be an object';
+    if (typeof raw.url !== 'string') return 'Each photo needs a link';
+
+    const caption = optionalString(raw.caption);
+    photos.push({
+      url: raw.url,
+      ...(caption !== undefined ? { caption } : {}),
+      width: typeof raw.width === 'number' ? raw.width : null,
+      height: typeof raw.height === 'number' ? raw.height : null,
+    });
+  }
+
+  return photos;
 }
 
 function parseEvents(value: unknown): TripEventInput[] | string {
@@ -43,7 +71,11 @@ function parseEvents(value: unknown): TripEventInput[] | string {
     const note = optionalString(raw.note);
     const endDate = optionalString(raw.endDate);
 
+    const photos = parsePhotos(raw.photos);
+    if (typeof photos === 'string') return photos;
+
     events.push({
+      photos,
       kind: raw.kind,
       startDate: raw.startDate,
       ...(id !== undefined ? { id } : {}),
@@ -125,6 +157,9 @@ export function parseTripBody(body: Record<string, unknown>): Parsed {
   const packing = parsePackingBody(body.packing);
   if (typeof packing === 'string') return { message: packing };
 
+  const photos = parsePhotos(body.photos);
+  if (typeof photos === 'string') return { message: photos };
+
   return {
     input: {
       title: body.title,
@@ -133,6 +168,7 @@ export function parseTripBody(body: Record<string, unknown>): Parsed {
       endDate: optionalString(body.endDate),
       events,
       packing,
+      photos,
     },
   };
 }

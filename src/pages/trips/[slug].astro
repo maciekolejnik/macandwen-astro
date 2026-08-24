@@ -57,6 +57,30 @@ const dates = trip ? formatDateRange(trip.startDate, trip.endDate) : null;
       </p>
     )}
 
+    <!-- Columns rather than a grid: the photos keep their own shapes, so rows
+         would leave gaps under the short ones. -->
+    {trip.photos.length > 0 && (
+      <div class="mt-8 sm:columns-2 lg:columns-3">
+        {trip.photos.map((photo) => (
+          <figure class="mb-3 break-inside-avoid">
+            <img
+              src={photo.url}
+              alt={photo.caption ?? ''}
+              loading="lazy"
+              width={photo.width ?? undefined}
+              height={photo.height ?? undefined}
+              class="w-full rounded-xl border border-stone-200 bg-stone-100"
+            />
+            {photo.caption && (
+              <figcaption class="mt-1 text-xs text-stone-500">
+                {photo.caption}
+              </figcaption>
+            )}
+          </figure>
+        ))}
+      </div>
+    )}
+
     <div class="mt-10 grid gap-8 lg:grid-cols-[1fr_20rem] lg:items-start">
       <section>
         <h2 class="text-lg font-semibold text-stone-900">Timeline</h2>

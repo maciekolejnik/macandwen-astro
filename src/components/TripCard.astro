@@ -12,7 +12,17 @@ const dates = formatDateRange(trip.startDate, trip.endDate);
 const packed = packedLabel(trip);
 ---
 
-<article class="group relative mb-4 flex break-inside-avoid flex-col rounded-xl border border-stone-200 bg-white p-5 shadow-sm transition-colors hover:border-emerald-400 hover:shadow-md">
+<article class="group relative mb-4 flex break-inside-avoid flex-col overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm transition-colors hover:border-emerald-400 hover:shadow-md">
+  {trip.coverUrl && (
+    <img
+      src={trip.coverUrl}
+      alt=""
+      loading="lazy"
+      class="h-40 w-full border-b border-stone-200 bg-stone-100 object-cover"
+    />
+  )}
+
+  <div class="flex flex-1 flex-col p-5">
   <div class="flex items-start justify-between gap-3">
     <h3 class="font-semibold leading-snug text-stone-900 transition-colors group-hover:text-emerald-700">
       <a href={`/trips/${trip.slug}`} class="after:absolute after:inset-0">
@@ -45,4 +55,5 @@ const packed = packedLabel(trip);
     )}
     {!trip.isOwn && <span>by {trip.ownerName}</span>}
   </p>
+  </div>
 </article>
