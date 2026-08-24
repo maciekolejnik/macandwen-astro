@@ -1,0 +1,59 @@
+---
+import type { TripSummary } from '../lib/db/trips';
+import { formatDateRange } from '../lib/trips-constants';
+import { packedLabel } from '../lib/trips-view';
+
+interface Props {
+  trip: TripSummary;
+}
+
+const { trip } = Astro.props;
+const dates = formatDateRange(trip.startDate, trip.endDate);
+const packed = packedLabel(trip);
+---
+
+<article class="group relative mb-4 flex break-inside-avoid flex-col overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm transition-colors hover:border-emerald-400 hover:shadow-md">
+  {trip.coverUrl && (
+    <img
+      src={trip.coverUrl}
+      alt=""
+      loading="lazy"
+      class="h-40 w-full border-b border-stone-200 bg-stone-100 object-cover"
+    />
+  )}
+
+  <div class="flex flex-1 flex-col p-5">
+  <div class="flex items-start justify-between gap-3">
+    <h3 class="font-semibold leading-snug text-stone-900 transition-colors group-hover:text-emerald-700">
+      <a href={`/trips/${trip.slug}`} class="after:absolute after:inset-0">
+        {trip.title}
+      </a>
+    </h3>
+
+    {!trip.isOwn && (
+      <span class="shrink-0 rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600">
+        {trip.canEdit ? 'Shared with you' : 'Read only'}
+      </span>
+    )}
+  </div>
+
+  {dates && <p class="mt-1 text-sm text-stone-500">{dates}</p>}
+
+  {trip.description && (
+    <p class="mt-2 line-clamp-2 text-sm text-stone-600">{trip.description}</p>
+  )}
+
+  <p class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-500">
+    <span>
+      {trip.eventCount} {trip.eventCount === 1 ? 'entry' : 'entries'}
+    </span>
+    {packed && <span>{packed}</span>}
+    {trip.memberCount > 0 && (
+      <span>
+        {trip.memberCount + 1} {trip.memberCount + 1 === 1 ? 'person' : 'people'}
+      </span>
+    )}
+    {!trip.isOwn && <span>by {trip.ownerName}</span>}
+  </p>
+  </div>
+</article>

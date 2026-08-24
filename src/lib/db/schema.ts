@@ -103,6 +103,8 @@ export const userRelations = relations(user, ({ many }) => ({
   packingListFavourites: many(packingListFavourite),
   entries: many(entry),
   entryVisits: many(entryVisit),
+  trips: many(trip),
+  tripMemberships: many(tripMember),
 }));
 
 export const sessionRelations = relations(session, ({ one }) => ({
@@ -597,4 +599,274 @@ export const entryVisitRelations = relations(entryVisit, ({ one }) => ({
     fields: [entryVisit.userId],
     references: [user.id],
   }),
+}));
+
+/*
+ * Trips: a packing list and a timeline, shared with the people who came along.
+ * See docs/features/trips.md.
+ */
+
+export const trip = sqliteTable(
+  "trip",
+  {
+    id: text("id").primaryKey(),
+    // The creator. Kept out of `trip_member` on purpose: an owner cannot be
+    // demoted or removed, so there is nothing about them worth a row that
+    // could be deleted.
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    // Derived from the title once and then frozen, like `entry.slug`, so a
+    // link shared with the people on the trip survives a rename.
+    slug: text("slug").notNull().unique(),
+    description: text("description"),
+    // ISO dates, not timestamps: a trip is a range of days, and the one you
+    // are still planning has no time zone. Nullable, because "next spring,
+    // somewhere in the Pyrenees" is a trip worth starting.
+    startDate: text("start_date"),
+    endDate: text("end_date"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .$onUpdate(() => /* @__PURE__ */ new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("trip_userId_startDate_idx").on(table.userId, table.startDate),
+  ],
+);
+
+/**
+ * Who else can see a trip, and whether they can change it. There is no
+ * `visibility` column anywhere in the feature: a trip is private, and this
+ * table is the whole of sharing.
+ *
+ * `role` is 'editor' — came along, may write — or 'viewer', which is the
+ * read-only share. The owner is never in here; see `trip.userId`.
+ */
+export const tripMember = sqliteTable(
+  "trip_member",
+  {
+    tripId: text("trip_id")
+      .notNull()
+      .references(() => trip.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: text("role").notNull(),
+    // Who added them, for a members list that can say so. Nullable because the
+    // inviter's account may go before the trip does.
+    invitedBy: text("invited_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [
+    // One role per person per trip, and the lookup that every access check
+    // makes: "is this viewer on this trip".
+    primaryKey({ name: "trip_member_pk", columns: [table.tripId, table.userId] }),
+    // The other direction: the trips shared with one person, which is half of
+    // their index page.
+    index("trip_member_userId_idx").on(table.userId),
+  ],
+);
+
+/**
+ * The trip's own copy of what to pack. Items are copied out of a packing list
+ * rather than referenced, because the trip's list is ticked off, added to and
+ * pruned while the template stays as it was — and because a template edited
+ * two years later must not rewrite the history of a trip that already happened.
+ */
+export const tripPackingItem = sqliteTable(
+  "trip_packing_item",
+  {
+    id: text("id").primaryKey(),
+    tripId: text("trip_id")
+      .notNull()
+      .references(() => trip.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    position: integer("position").notNull(),
+    packed: integer("packed", { mode: "boolean" }).default(false).notNull(),
+    // Which template it came from, for a "from Alpine day hike" label and so
+    // the same list is not imported twice by accident. Null for a hand-typed
+    // item, and set null rather than cascaded: deleting the template must not
+    // take items off a trip's list.
+    sourceListId: text("source_list_id").references(() => packingList.id, {
+      onDelete: "set null",
+    }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [
+    index("trip_packing_item_tripId_position_idx").on(
+      table.tripId,
+      table.position,
+    ),
+  ],
+);
+
+/**
+ * One thing that happened, or is meant to happen, on the trip.
+ *
+ * Deliberately a flat list of dated rows rather than a day-by-day structure,
+ * because a day is not the unit: three nights on one campsite is a single row
+ * spanning them, and the waterfall on day one and the via ferrata on day two
+ * are rows of their own that overlap it. Nothing stops two events sharing a
+ * day, and nothing has to be an "itinerary slot".
+ *
+ * `entryId` is what ties the timeline to Places: an event either points at a
+ * location or activity in the entries table, or carries its own `title`, or
+ * both — a named stop that is also a place on the map.
+ */
+export const tripEvent = sqliteTable(
+  "trip_event",
+  {
+    id: text("id").primaryKey(),
+    tripId: text("trip_id")
+      .notNull()
+      .references(() => trip.id, { onDelete: "cascade" }),
+    // The location or activity this refers to. Set null rather than cascaded,
+    // so deleting a place leaves the trip's day intact — `title` and `note`
+    // still say what was done.
+    entryId: text("entry_id").references(() => entry.id, {
+      onDelete: "set null",
+    }),
+    // Overrides the entry's name, or stands alone when there is no entry:
+    // "drive to the ferry" is worth a row and will never be a place.
+    title: text("title"),
+    note: text("note"),
+    // 'stay' | 'activity' | 'travel' | 'note'. Decides how the timeline draws
+    // it: a stay is a band across its nights, the rest are points on a day.
+    kind: text("kind").notNull(),
+    // ISO dates. `end_date` null means a single day; a stay sets it to the
+    // morning you leave, so three nights is start + 3.
+    startDate: text("start_date").notNull(),
+    endDate: text("end_date"),
+    // Orders events that share a day, since a date alone cannot: the waterfall
+    // came before dinner, and neither has a clock time worth inventing.
+    position: integer("position").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [
+    // The timeline's own ordering, and the only way it is ever read.
+    index("trip_event_tripId_startDate_position_idx").on(
+      table.tripId,
+      table.startDate,
+      table.position,
+    ),
+    // The reverse question: "which trips did I use this place on", which is
+    // what puts a trip list on a place's page later.
+    index("trip_event_entryId_idx").on(table.entryId),
+  ],
+);
+
+/**
+ * A photo on a trip, or on one entry of its timeline.
+ *
+ * One table for both, because they are the same thing photographed at
+ * different grain: `event_id` null is a photo of the trip, and set is a photo
+ * of that day's waterfall. Two tables would duplicate every column and every
+ * bit of upload plumbing to express a difference that is one nullable column.
+ *
+ * `url` holds an uploaded photo and a pasted link alike — the same decision as
+ * `entry_photo`, and the reason uploading needed no new column when it landed.
+ * See docs/features/photo-uploads.md.
+ */
+export const tripPhoto = sqliteTable(
+  "trip_photo",
+  {
+    id: text("id").primaryKey(),
+    tripId: text("trip_id")
+      .notNull()
+      .references(() => trip.id, { onDelete: "cascade" }),
+    // Cascades with the event, since a photo of a day that is gone has
+    // nothing left to illustrate. Kept alongside `trip_id` rather than being
+    // reached through the event, so the trip's whole gallery is one query.
+    eventId: text("event_id").references(() => tripEvent.id, {
+      onDelete: "cascade",
+    }),
+    url: text("url").notNull(),
+    caption: text("caption"),
+    position: integer("position").notNull(),
+    /** Measured by the editor as it resizes, so the page can reserve the right
+     * box before the image loads. Nullable for a pasted URL that failed to
+     * load — the same pair, and the same reasoning, as `entry_photo`. */
+    width: integer("width"),
+    height: integer("height"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [
+    // The gallery, and the per-event lookup, are both this index.
+    index("trip_photo_tripId_position_idx").on(table.tripId, table.position),
+    index("trip_photo_eventId_position_idx").on(table.eventId, table.position),
+  ],
+);
+
+export const tripRelations = relations(trip, ({ one, many }) => ({
+  owner: one(user, {
+    fields: [trip.userId],
+    references: [user.id],
+  }),
+  members: many(tripMember),
+  packingItems: many(tripPackingItem),
+  events: many(tripEvent),
+  photos: many(tripPhoto),
+}));
+
+export const tripPhotoRelations = relations(tripPhoto, ({ one }) => ({
+  trip: one(trip, {
+    fields: [tripPhoto.tripId],
+    references: [trip.id],
+  }),
+  event: one(tripEvent, {
+    fields: [tripPhoto.eventId],
+    references: [tripEvent.id],
+  }),
+}));
+
+export const tripMemberRelations = relations(tripMember, ({ one }) => ({
+  trip: one(trip, {
+    fields: [tripMember.tripId],
+    references: [trip.id],
+  }),
+  user: one(user, {
+    fields: [tripMember.userId],
+    references: [user.id],
+  }),
+}));
+
+export const tripPackingItemRelations = relations(
+  tripPackingItem,
+  ({ one }) => ({
+    trip: one(trip, {
+      fields: [tripPackingItem.tripId],
+      references: [trip.id],
+    }),
+    sourceList: one(packingList, {
+      fields: [tripPackingItem.sourceListId],
+      references: [packingList.id],
+    }),
+  }),
+);
+
+export const tripEventRelations = relations(tripEvent, ({ one, many }) => ({
+  trip: one(trip, {
+    fields: [tripEvent.tripId],
+    references: [trip.id],
+  }),
+  entry: one(entry, {
+    fields: [tripEvent.entryId],
+    references: [entry.id],
+  }),
+  photos: many(tripPhoto),
 }));

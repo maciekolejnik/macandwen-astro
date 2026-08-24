@@ -1,0 +1,61 @@
+---
+import Layout from '../../../layouts/Layout.astro';
+import TripForm from '../../../components/TripForm.astro';
+import { getBySlug } from '../../../lib/db/trips';
+import { listVisible } from '../../../lib/db/places';
+
+// Reads the session, so it cannot be prerendered.
+export const prerender = false;
+
+const user = Astro.locals.user;
+
+if (!user) {
+  return Astro.redirect(`/login?redirectTo=/trips/${Astro.params.slug}/edit`);
+}
+
+const trip = await getBySlug(Astro.params.slug!, user);
+
+// A read-only sharer is answered exactly as a stranger, matching the API.
+const editable = trip?.canEdit ? trip : null;
+const places = editable ? await listVisible(user) : [];
+
+if (!editable) {
+  Astro.response.status = 404;
+}
+---
+
+{editable ? (
+<Layout title={`Edit ${editable.title}`}>
+  <div class="mx-auto max-w-2xl px-4 py-12">
+    <a
+      href={`/trips/${editable.slug}`}
+      class="text-sm text-stone-500 transition-colors hover:text-emerald-700"
+    >
+      &larr; Back to trip
+    </a>
+
+    <h1 class="mt-4 text-3xl font-bold text-stone-900">Edit trip</h1>
+    <p class="mt-2 text-sm text-stone-500">
+      Packing is edited on the trip itself, so nothing already ticked off is
+      lost here.
+    </p>
+
+    <TripForm trip={editable} places={places} />
+  </div>
+</Layout>
+) : (
+<Layout title="Trip not found">
+  <div class="mx-auto max-w-2xl px-4 py-20 text-center">
+    <h1 class="text-3xl font-bold text-stone-900">Trip not found</h1>
+    <p class="mt-3 text-stone-600">
+      It may have been deleted, or it may not be yours to edit.
+    </p>
+    <a
+      href="/trips"
+      class="mt-8 inline-block rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-100"
+    >
+      All trips
+    </a>
+  </div>
+</Layout>
+)}

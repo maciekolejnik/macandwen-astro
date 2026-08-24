@@ -1,0 +1,112 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import TripTimeline from '../../components/TripTimeline.astro';
+import TripPackingPanel from '../../components/TripPackingPanel.astro';
+import TripMembers from '../../components/TripMembers.astro';
+import { getBySlug, importableLists } from '../../lib/db/trips';
+import { formatDateRange } from '../../lib/trips-constants';
+
+// Reads the session, so it cannot be prerendered.
+export const prerender = false;
+
+const user = Astro.locals.user;
+const trip = await getBySlug(Astro.params.slug!, user);
+
+// A trip that does not exist and one that was never shared with this visitor
+// are answered identically, matching the API.
+if (!trip) {
+  Astro.response.status = 404;
+}
+
+const packingLists = trip?.canEdit ? await importableLists(user) : [];
+const dates = trip ? formatDateRange(trip.startDate, trip.endDate) : null;
+---
+
+{trip ? (
+<Layout title={trip.title} description={trip.description ?? 'A trip.'}>
+  <div class="mx-auto max-w-4xl px-4 py-12">
+    <a href="/trips" class="text-sm text-stone-500 transition-colors hover:text-emerald-700">
+      &larr; All trips
+    </a>
+
+    <div class="mt-4 flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <h1 class="text-3xl font-bold text-stone-900">{trip.title}</h1>
+        {dates && <p class="mt-2 text-stone-500">{dates}</p>}
+        {!trip.isOwn && (
+          <p class="mt-1 text-sm text-stone-500">
+            {trip.canEdit ? 'Shared with you' : 'Shared with you, read only'} by{' '}
+            {trip.ownerName}
+          </p>
+        )}
+      </div>
+
+      {trip.canEdit && (
+        <a
+          href={`/trips/${trip.slug}/edit`}
+          class="shrink-0 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-100"
+        >
+          Edit
+        </a>
+      )}
+    </div>
+
+    {trip.description && (
+      <p class="mt-4 max-w-prose whitespace-pre-line text-stone-600">
+        {trip.description}
+      </p>
+    )}
+
+    <!-- Columns rather than a grid: the photos keep their own shapes, so rows
+         would leave gaps under the short ones. -->
+    {trip.photos.length > 0 && (
+      <div class="mt-8 sm:columns-2 lg:columns-3">
+        {trip.photos.map((photo) => (
+          <figure class="mb-3 break-inside-avoid">
+            <img
+              src={photo.url}
+              alt={photo.caption ?? ''}
+              loading="lazy"
+              width={photo.width ?? undefined}
+              height={photo.height ?? undefined}
+              class="w-full rounded-xl border border-stone-200 bg-stone-100"
+            />
+            {photo.caption && (
+              <figcaption class="mt-1 text-xs text-stone-500">
+                {photo.caption}
+              </figcaption>
+            )}
+          </figure>
+        ))}
+      </div>
+    )}
+
+    <div class="mt-10 grid gap-8 lg:grid-cols-[1fr_20rem] lg:items-start">
+      <section>
+        <h2 class="text-lg font-semibold text-stone-900">Timeline</h2>
+        <TripTimeline trip={trip} />
+      </section>
+
+      <div class="space-y-6">
+        <TripPackingPanel trip={trip} packingLists={packingLists} />
+        <TripMembers trip={trip} viewerId={user!.id} />
+      </div>
+    </div>
+  </div>
+</Layout>
+) : (
+<Layout title="Trip not found">
+  <div class="mx-auto max-w-2xl px-4 py-20 text-center">
+    <h1 class="text-3xl font-bold text-stone-900">Trip not found</h1>
+    <p class="mt-3 text-stone-600">
+      It may have been deleted, or it may not be shared with you.
+    </p>
+    <a
+      href="/trips"
+      class="mt-8 inline-block rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-100"
+    >
+      All trips
+    </a>
+  </div>
+</Layout>
+)}

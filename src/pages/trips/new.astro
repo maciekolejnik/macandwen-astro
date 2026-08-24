@@ -1,0 +1,36 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import TripForm from '../../components/TripForm.astro';
+import { importableLists } from '../../lib/db/trips';
+import { listVisible } from '../../lib/db/places';
+
+// Reads the session, so it cannot be prerendered.
+export const prerender = false;
+
+const user = Astro.locals.user;
+
+if (!user) {
+  return Astro.redirect('/login?redirectTo=/trips/new');
+}
+
+const [places, packingLists] = await Promise.all([
+  listVisible(user),
+  importableLists(user),
+]);
+---
+
+<Layout title="New trip" description="Plan a trip.">
+  <div class="mx-auto max-w-2xl px-4 py-12">
+    <a href="/trips" class="text-sm text-stone-500 transition-colors hover:text-emerald-700">
+      &larr; All trips
+    </a>
+
+    <h1 class="mt-4 text-3xl font-bold text-stone-900">New trip</h1>
+    <p class="mt-2 text-stone-600">
+      Start with what to pack. The timeline can be filled in as you go — or
+      afterwards, from the photos.
+    </p>
+
+    <TripForm places={places} packingLists={packingLists} />
+  </div>
+</Layout>

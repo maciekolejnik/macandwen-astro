@@ -1,0 +1,624 @@
+---
+import type { ImportableList, TripDetail } from '../lib/db/trips';
+import type { PlaceSummary } from '../lib/db/places';
+import TripEventRow from './TripEventRow.astro';
+import PhotoRow from './PhotoRow.astro';
+import {
+  DESCRIPTION_MAX_LENGTH,
+  MAX_PHOTOS_PER_EVENT,
+  MAX_PHOTOS_PER_TRIP,
+  TITLE_MAX_LENGTH,
+} from '../lib/trips-constants';
+
+interface Props {
+  /** Absent when creating; the form posts instead of patching. */
+  trip?: TripDetail;
+  /** Everything the editor may point a timeline entry at. */
+  places: PlaceSummary[];
+  /** Offered only when creating — afterwards packing is edited on the trip. */
+  packingLists?: ImportableList[];
+}
+
+const { trip, places, packingLists = [] } = Astro.props;
+
+const isEdit = Boolean(trip);
+const events = trip?.events ?? [];
+---
+
+<form
+  id="trip-form"
+  data-trip-id={trip?.id}
+  data-trip-slug={trip ? `/trips/${trip.slug}` : undefined}
+  method="post"
+  action={isEdit ? `/api/trips/${trip!.id}` : '/api/trips'}
+  class="mt-8"
+  novalidate
+>
+  <p
+    id="form-error"
+    role="alert"
+    hidden
+    class="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+  >
+  </p>
+
+  <label class="block">
+    <span class="text-sm font-medium text-stone-700">Title</span>
+    <input
+      id="trip-title"
+      name="title"
+      type="text"
+      required
+      maxlength={TITLE_MAX_LENGTH}
+      value={trip?.title ?? ''}
+      placeholder="Pyrenees, June"
+      class="mt-2 w-full rounded-lg border border-stone-300 bg-white px-4 py-2 text-stone-900 outline-none transition-colors focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+    />
+  </label>
+
+  <div class="mt-6 grid gap-4 sm:grid-cols-2">
+    <label class="block">
+      <span class="text-sm font-medium text-stone-700">Start</span>
+      <input
+        id="trip-start"
+        type="date"
+        value={trip?.startDate ?? ''}
+        class="mt-2 w-full rounded-lg border border-stone-300 bg-white px-4 py-2 text-stone-900 outline-none focus:border-emerald-500"
+      />
+    </label>
+
+    <label class="block">
+      <span class="text-sm font-medium text-stone-700">End</span>
+      <input
+        id="trip-end"
+        type="date"
+        value={trip?.endDate ?? ''}
+        class="mt-2 w-full rounded-lg border border-stone-300 bg-white px-4 py-2 text-stone-900 outline-none focus:border-emerald-500"
+      />
+    </label>
+  </div>
+
+  <label class="mt-6 block">
+    <span class="text-sm font-medium text-stone-700">Description</span>
+    <textarea
+      id="trip-description"
+      rows="3"
+      maxlength={DESCRIPTION_MAX_LENGTH}
+      placeholder="Three nights on a campsite, one very cold lake."
+      class="mt-2 w-full rounded-lg border border-stone-300 bg-white px-4 py-2 text-stone-900 outline-none focus:border-emerald-500"
+    >{trip?.description ?? ''}</textarea>
+  </label>
+
+  {!isEdit && (
+    <fieldset class="mt-8">
+      <legend class="text-sm font-medium text-stone-700">Packing</legend>
+      <p class="mt-1 text-xs text-stone-500">
+        Items are copied onto the trip, so ticking them off — or adding to them —
+        leaves the original list alone.
+      </p>
+
+      {packingLists.length > 0 ? (
+        <ul class="mt-3 space-y-2">
+          {packingLists.map((list) => (
+            <li>
+              <div class="rounded-lg border border-stone-200 bg-white px-3 py-2">
+                <label class="flex items-center gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    data-packing-list={list.id}
+                    class="h-4 w-4 rounded border-stone-300 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <span class="font-medium text-stone-800">{list.title}</span>
+                  <span class="text-xs text-stone-500">
+                    {list.itemCount} {list.itemCount === 1 ? 'item' : 'items'}
+                    {!list.isOwn && ` · by ${list.ownerName}`}
+                  </span>
+                </label>
+
+                {list.options.length > 0 && (
+                  <div class="mt-2 hidden pl-7" data-packing-options={list.id}>
+                    <p class="text-xs text-stone-500">
+                      Which of these apply? Anything not tagged with an option comes
+                      across regardless.
+                    </p>
+                    <div class="mt-1.5 flex flex-wrap gap-x-4 gap-y-1.5">
+                      {list.options.map((option) => (
+                        <label class="flex items-center gap-2 text-xs text-stone-700">
+                          <input
+                            type="checkbox"
+                            data-packing-option={option.id}
+                            checked={option.defaultOn}
+                            class="h-3.5 w-3.5 rounded border-stone-300 text-emerald-600 focus:ring-emerald-500"
+                          />
+                          {option.label}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p class="mt-3 rounded-lg border border-dashed border-stone-300 bg-white p-4 text-sm text-stone-500">
+          No packing lists yet.{' '}
+          <a href="/packing-lists/new" class="font-medium text-emerald-700 hover:underline">
+            Make one
+          </a>{' '}
+          and it can be pulled into a trip.
+        </p>
+      )}
+
+      <label class="mt-4 block">
+        <span class="text-xs font-medium text-stone-500">
+          Anything else to pack, one per line
+        </span>
+        <textarea
+          id="trip-packing-extra"
+          rows="3"
+          placeholder={'Passport\nCampsite booking'}
+          class="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 outline-none focus:border-emerald-500"
+        ></textarea>
+      </label>
+    </fieldset>
+  )}
+
+  <fieldset class="mt-10">
+    <legend class="text-sm font-medium text-stone-700">Photos</legend>
+    <p class="mt-1 text-xs text-stone-500">
+      The trip's own pictures — the ones that are about the whole thing rather
+      than one afternoon of it. A photo of a particular day belongs on that
+      day's entry instead, where it will be shown alongside it.
+    </p>
+
+    <ul id="trip-photo-rows" class="mt-3 space-y-2">
+      {
+        (trip?.photos ?? []).map((photo) => (
+          <PhotoRow
+            url={photo.url}
+            caption={photo.caption}
+            width={photo.width}
+            height={photo.height}
+          />
+        ))
+      }
+    </ul>
+
+    <template id="trip-photo-template"><PhotoRow /></template>
+
+    <button
+      type="button"
+      id="add-trip-photo"
+      class="mt-3 rounded-lg border border-dashed border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-600 transition-colors hover:border-emerald-400 hover:text-emerald-700 disabled:opacity-50"
+    >
+      + Add a photo
+    </button>
+
+    <p class="mt-2 text-xs text-stone-400">
+      Up to {MAX_PHOTOS_PER_TRIP} on the trip and {MAX_PHOTOS_PER_EVENT} on each
+      timeline entry. Pictures are resized on your device before they are sent.
+    </p>
+  </fieldset>
+
+  <fieldset class="mt-10">
+    <legend class="text-sm font-medium text-stone-700">Timeline</legend>
+    <p class="mt-1 text-xs text-stone-500">
+      One entry per thing. A stay spans its nights — set "until" to the morning
+      you leave — and everything done in between sits on its own day. Two things
+      on one day is two entries with the same date.
+    </p>
+
+    <!--
+      Names of every place the editor may link to. A datalist rather than a
+      select: the list is the whole of Places, and typing is how you find
+      something in it. An unmatched name is kept as a plain title, so the
+      timeline never refuses what you meant.
+    -->
+    <datalist id="trip-places">
+      {places.map((place) => (
+        <option value={place.name} data-entry-id={place.id}></option>
+      ))}
+    </datalist>
+
+    <ul id="event-rows" class="mt-4 space-y-3">
+      {events.map((event) => (
+        <TripEventRow event={event} />
+      ))}
+    </ul>
+
+    <button
+      type="button"
+      id="add-event"
+      class="mt-3 rounded-lg border border-dashed border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-600 transition-colors hover:border-emerald-400 hover:text-emerald-700"
+    >
+      + Add to the timeline
+    </button>
+  </fieldset>
+
+  <template id="event-row-template">
+    <TripEventRow />
+  </template>
+
+  <div class="mt-10 flex items-center gap-3">
+    <button
+      type="submit"
+      id="save-trip"
+      class="rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
+    >
+      {isEdit ? 'Save changes' : 'Create trip'}
+    </button>
+
+    {isEdit && trip!.isOwn && (
+      <button
+        type="button"
+        id="delete-trip"
+        class="ml-auto rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-medium text-red-600 transition-colors hover:bg-red-50"
+      >
+        Delete trip
+      </button>
+    )}
+  </div>
+</form>
+
+<script>
+  import { attachPhotoEditor, type PhotoEditor } from '../lib/photo-editor';
+  import { MAX_PHOTOS_PER_EVENT, MAX_PHOTOS_PER_TRIP } from '../lib/trips-constants';
+
+  const form = document.getElementById('trip-form') as HTMLFormElement | null;
+  const rows = document.getElementById('event-rows');
+  const galleryRows = document.getElementById('trip-photo-rows');
+  const galleryTemplate = document.getElementById(
+    'trip-photo-template',
+  ) as HTMLTemplateElement | null;
+  const addTripPhoto = document.getElementById('add-trip-photo');
+  const addEvent = document.getElementById('add-event');
+  const title = document.getElementById('trip-title') as HTMLInputElement | null;
+  const start = document.getElementById('trip-start') as HTMLInputElement | null;
+  const end = document.getElementById('trip-end') as HTMLInputElement | null;
+  const description = document.getElementById(
+    'trip-description',
+  ) as HTMLTextAreaElement | null;
+  const extras = document.getElementById(
+    'trip-packing-extra',
+  ) as HTMLTextAreaElement | null;
+  const save = document.getElementById('save-trip') as HTMLButtonElement | null;
+  const remove = document.getElementById('delete-trip') as HTMLButtonElement | null;
+  const errorBox = document.getElementById('form-error');
+  const template = document.getElementById(
+    'event-row-template',
+  ) as HTMLTemplateElement | null;
+
+  // A list's options only matter once the list itself is coming along, so they
+  // stay out of the way until it is ticked.
+  for (const box of [
+    ...document.querySelectorAll('[data-packing-list]'),
+  ] as HTMLInputElement[]) {
+    const panel = document.querySelector(
+      `[data-packing-options="${box.dataset.packingList}"]`,
+    );
+    if (!panel) continue;
+
+    box.addEventListener('change', () => {
+      panel.classList.toggle('hidden', !box.checked);
+    });
+  }
+
+  if (form && rows && addEvent && title && start && end && save && template) {
+    const tripId = form.dataset.tripId;
+
+    const showError = (message: string) => {
+      if (!errorBox) return;
+      errorBox.textContent = message;
+      errorBox.hidden = false;
+      errorBox.scrollIntoView({ block: 'nearest' });
+    };
+
+    const clearError = () => {
+      if (errorBox) errorBox.hidden = true;
+    };
+
+    const eventRows = () =>
+      [...rows.querySelectorAll('[data-event-row]')] as HTMLLIElement[];
+
+    /** Place name to entry id, built once from the datalist. */
+    const byName = new Map<string, string>();
+    for (const option of document.querySelectorAll(
+      '#trip-places option',
+    ) as NodeListOf<HTMLOptionElement>) {
+      byName.set(option.value.toLocaleLowerCase(), option.dataset.entryId ?? '');
+    }
+
+    // Cast rather than a generic: the Worker types define their own `Element`
+    // (HTMLRewriter's), which a `querySelector<T>` constraint resolves against.
+    const field = <T,>(row: HTMLElement, selector: string) =>
+      row.querySelector(selector) as T;
+
+    /**
+     * A place field either matches something saved, in which case the entry is
+     * linked, or it does not, in which case what was typed is simply the title.
+     * Nothing is refused for being unrecognised.
+     */
+    const resolvePlace = (row: HTMLElement) => {
+      const input = field<HTMLInputElement>(row, '[data-event-place]');
+      const typed = input.value.trim();
+      const entryId = typed ? (byName.get(typed.toLocaleLowerCase()) ?? '') : '';
+      const hint = row.querySelector('[data-event-place-hint]') as HTMLElement | null;
+
+      row.dataset.entryId = entryId;
+      if (hint) {
+        hint.textContent = entryId
+          ? 'Linked to a saved place.'
+          : typed
+            ? 'Not a saved place — kept as a title.'
+            : 'Or just write what you did.';
+      }
+
+      return { entryId, typed };
+    };
+
+    /** The move buttons at the ends have nowhere to go, so they are disabled. */
+    const paint = () => {
+      const all = eventRows();
+
+      all.forEach((row, index) => {
+        field<HTMLButtonElement>(row, '[data-move-up]').disabled = index === 0;
+        field<HTMLButtonElement>(row, '[data-move-down]').disabled =
+          index === all.length - 1;
+        resolvePlace(row);
+      });
+    };
+
+    const addRow = (focus = true) => {
+      const clone = template.content.cloneNode(true) as DocumentFragment;
+      const row = clone.querySelector('[data-event-row]') as HTMLLIElement;
+
+      // A new entry usually belongs on the same day as the last one, or on the
+      // day the trip starts. Either beats making you type the date again.
+      const previous = eventRows().at(-1);
+      const previousDate = previous
+        ? field<HTMLInputElement>(previous, '[data-event-start]').value
+        : '';
+      field<HTMLInputElement>(row, '[data-event-start]').value =
+        previousDate || start.value;
+
+      rows.appendChild(clone);
+      attachEventPhotos(row);
+      paint();
+
+      if (focus) field<HTMLInputElement>(row, '[data-event-place]').focus();
+    };
+
+    /**
+     * A timeline entry's photos, one editor per row. Kept in a map rather than
+     * on the element because an editor is a closure over its own rows, and the
+     * row is only ever a key: when it is removed the entry goes with it.
+     */
+    const eventPhotos = new WeakMap<HTMLElement, PhotoEditor>();
+
+    const attachEventPhotos = (row: HTMLElement) => {
+      const photoRows = row.querySelector('[data-event-photo-rows]');
+      const photoTemplate = row.querySelector(
+        '[data-event-photo-template]',
+      ) as HTMLTemplateElement | null;
+      const addPhoto = row.querySelector('[data-add-event-photo]');
+      if (!photoRows || !photoTemplate || !addPhoto) return;
+
+      eventPhotos.set(
+        row,
+        attachPhotoEditor({
+          rows: photoRows as HTMLElement,
+          template: photoTemplate,
+          addButton: addPhoto as HTMLElement,
+          limit: () => MAX_PHOTOS_PER_EVENT,
+        }),
+      );
+    };
+
+    // The rows the server drew. Ones added later are wired as they are made.
+    for (const row of eventRows()) attachEventPhotos(row);
+
+    const tripPhotos =
+      galleryRows && galleryTemplate && addTripPhoto
+        ? attachPhotoEditor({
+            rows: galleryRows,
+            template: galleryTemplate,
+            addButton: addTripPhoto,
+            limit: () => MAX_PHOTOS_PER_TRIP,
+            mainLabel: 'Cover photo',
+          })
+        : null;
+
+    addEvent.addEventListener('click', () => addRow());
+
+    rows.addEventListener('click', (event) => {
+      const target = (event.target as HTMLElement).closest('button');
+      if (!target) return;
+
+      const row = target.closest('[data-event-row]') as HTMLLIElement | null;
+      if (!row) return;
+
+      if (target.matches('[data-remove-event]')) row.remove();
+      if (target.matches('[data-move-up]')) {
+        const previous = row.previousElementSibling;
+        if (previous) rows.insertBefore(row, previous);
+      }
+      if (target.matches('[data-move-down]')) {
+        const next = row.nextElementSibling;
+        if (next) rows.insertBefore(next, row);
+      }
+
+      paint();
+    });
+
+    rows.addEventListener('input', (event) => {
+      const target = event.target as HTMLElement;
+      if (target.matches('[data-event-place]')) {
+        resolvePlace(target.closest('[data-event-row]') as HTMLElement);
+      }
+    });
+
+    // An empty form is a dead end, so it opens with somewhere to write.
+    if (eventRows().length === 0) addRow(false);
+    paint();
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      clearError();
+
+      if (!title.value.trim()) {
+        showError('A trip needs a title');
+        title.focus();
+        return;
+      }
+
+      const events = [] as Record<string, unknown>[];
+      const pendingPhotos = [] as Promise<unknown[]>[];
+
+      for (const row of eventRows()) {
+        const startDate = field<HTMLInputElement>(row, '[data-event-start]').value;
+        const { entryId, typed } = resolvePlace(row);
+        const ownTitle = field<HTMLInputElement>(row, '[data-event-title]').value.trim();
+        const note = field<HTMLTextAreaElement>(row, '[data-event-note]').value.trim();
+        // What was typed into the place field, when it matched nothing saved.
+        const fallback = entryId ? '' : typed;
+        const heading = ownTitle || fallback;
+
+        // A row nobody filled in is how you leave the editor, not a mistake.
+        if (!startDate && !heading && !note && !entryId) continue;
+
+        if (!startDate) {
+          showError('Every timeline entry needs a date');
+          field<HTMLInputElement>(row, '[data-event-start]').focus();
+          return;
+        }
+
+        if (!heading && !entryId) {
+          showError('Every timeline entry needs a place or a title');
+          field<HTMLInputElement>(row, '[data-event-place]').focus();
+          return;
+        }
+
+        // Collected before the loop moves on, because the editor is reached
+        // through the row and the row is what we have hold of here. Awaited in
+        // one pass afterwards so a slow measurement holds up one entry rather
+        // than the loop.
+        pendingPhotos.push(eventPhotos.get(row)?.collect() ?? Promise.resolve([]));
+
+        events.push({
+          // Sent back so the row is updated rather than replaced, which is
+          // what keeps its photos attached across an edit.
+          id: row.dataset.eventId || null,
+          kind: field<HTMLSelectElement>(row, '[data-event-kind]').value,
+          startDate,
+          endDate: field<HTMLInputElement>(row, '[data-event-end]').value || null,
+          entryId: entryId || null,
+          title: heading || null,
+          note: note || null,
+        });
+      }
+
+      const boxes = [
+        ...document.querySelectorAll('[data-packing-list]'),
+      ] as HTMLInputElement[];
+      const lists = boxes
+        .filter((box) => box.checked)
+        .map((box) => {
+          const id = box.dataset.packingList!;
+          const panel = document.querySelector(`[data-packing-options="${id}"]`);
+          // No options means no choice to make, and sending an empty set would
+          // read as "only the untagged ones".
+          if (!panel) return { id };
+
+          const optionIds = ([...panel.querySelectorAll('[data-packing-option]')] as
+            HTMLInputElement[])
+            .filter((option) => option.checked)
+            .map((option) => option.dataset.packingOption!);
+
+          return { id, optionIds };
+        });
+
+      const items = (extras?.value ?? '')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
+
+      save.disabled = true;
+
+      // The one place saving waits on the network: photos that were pasted and
+      // saved in the same breath still need measuring. Everything typed earlier
+      // was measured as it was typed, so this is normally already settled.
+      const [gallery, ...eventGalleries] = await Promise.all([
+        tripPhotos?.collect() ?? Promise.resolve([]),
+        ...pendingPhotos,
+      ]);
+
+      events.forEach((entry, index) => {
+        entry.photos = eventGalleries[index] ?? [];
+      });
+
+      try {
+        const response = await fetch(form.action, {
+          method: tripId ? 'PATCH' : 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            title: title.value,
+            description: description?.value ?? null,
+            startDate: start.value || null,
+            endDate: end.value || null,
+            events,
+            photos: gallery,
+            ...(tripId ? {} : { packing: { lists, items } }),
+          }),
+        });
+
+        const payload = (await response.json().catch(() => null)) as
+          | { id?: string; slug?: string; error?: string }
+          | null;
+
+        if (!response.ok) {
+          save.disabled = false;
+          showError(payload?.error ?? 'Something went wrong. Please try again.');
+          return;
+        }
+
+        window.location.href = payload?.slug
+          ? `/trips/${payload.slug}`
+          : (form.dataset.tripSlug ?? '/trips');
+      } catch {
+        save.disabled = false;
+        showError('Could not reach the server. Please try again.');
+      }
+    });
+
+    remove?.addEventListener('click', async () => {
+      if (!tripId) return;
+
+      const confirmed = window.confirm(
+        'Delete this trip? Its timeline and packing list go with it, and this cannot be undone.',
+      );
+      if (!confirmed) return;
+
+      clearError();
+      remove.disabled = true;
+
+      try {
+        const response = await fetch(`/api/trips/${tripId}`, { method: 'DELETE' });
+
+        if (!response.ok) {
+          remove.disabled = false;
+          const payload = (await response.json().catch(() => null)) as
+            | { error?: string }
+            | null;
+          showError(payload?.error ?? 'Could not delete this trip.');
+          return;
+        }
+
+        window.location.href = '/trips';
+      } catch {
+        remove.disabled = false;
+        showError('Could not reach the server. Please try again.');
+      }
+    });
+  }
+</script>
