@@ -296,10 +296,10 @@ refused.
 
 **The label carries the meaning; the icon is decoration and may be absent.**
 That rule exists because the alternative does not survive contact with the
-vocabulary: there is no emoji that means *via ferrata*, and the nearest one
-(🧗) already means climbing. Nor is there one for a viewpoint (👁️ is an eye),
-a cave (🕳️ is a hole), a lake (🏞️ reads as scenery) or a paddleboard (🏄 is
-surfing). Half the seed was wrong on the first pass.
+vocabulary: there is no emoji for a viewpoint (👁️ is an eye), a cave (🕳️ is
+a hole) or a paddleboard (🏄 is surfing). Half the seed was wrong on the first
+pass. Some were found later: 🪜 for a via ferrata (rungs, and not 🧗, which
+already means climbing) and 💦 for a lake (water, where 🏞️ read as scenery).
 
 So `icon` is nullable, holds an emoji, and is left NULL wherever none is
 honest. A forced-in icon is worse than none: it is read as a claim about the
@@ -334,7 +334,7 @@ The seed ships in the migration:
 
 | Kind | Types |
 | --- | --- |
-| Location | lake, river, waterfall, spring, hot spring, beach, island, valley, gorge, cave, forest, mountain peak, mountain pass, viewpoint, refuge, campsite, wild camping spot, restaurant, castle or ruins, ski area, car park, town, region, **other** |
+| Location | lake, river, waterfall, spring, hot spring, beach, island, valley, gorge, cave, forest, mountain range, mountain peak, cirque, mountain pass, mountain landform, viewpoint, refuge, campsite, wild camping spot, picnic spot, restaurant, bakery, bar, castle or ruins, ski area, car park, town, region, **other** |
 | Activity | hike, via ferrata, climbing, kayaking, cycling, wild swimming, stand-up paddleboarding, **other** |
 
 Ids are readable and deterministic — `loc_lake`, `act_hike` — so a seeded type
@@ -354,7 +354,8 @@ nearest type was `lake`, which was simply wrong.
 
 Note that *national park* is not in the list, and should not be: Ordesa is a
 valley **and** a national park, and a type has cardinality one. That is a
-[tag](#future-deliverables), and a good argument that the two axes both need to
+[tag](#future-deliverables) — as is *natural park*, which is why Montserrat is a
+`mountain range` — and a good argument that the two axes both need to
 exist eventually.
 
 **`Other` is the fallback, on both sides.** Without one, somebody meeting an

@@ -833,9 +833,9 @@ describe('places: types', () => {
     const types = [...(await listTypes('location')), ...(await listTypes('activity'))];
     const byId = new Map(types.map((type) => [type.id, type]));
 
-    // There is no emoji for a via ferrata, and the nearest one already means
-    // climbing. Nothing may render an icon alone, so this must stay allowed.
-    expect(byId.get('act_via_ferrata')?.icon).toBeNull();
+    // There is no emoji for a waterfall. Nothing may render an icon alone, so
+    // this must stay allowed.
+    expect(byId.get('loc_waterfall')?.icon).toBeNull();
     expect(byId.get('act_climbing')?.icon).not.toBeNull();
     // Colour and label, on the other hand, are always there to fall back on.
     expect(types.every((type) => type.colour && type.label)).toBe(true);
