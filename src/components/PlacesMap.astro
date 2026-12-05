@@ -209,6 +209,49 @@ const json = JSON.stringify(data).replace(/</g, '\\u003c');
     )}</strong>${type}</a>`;
   };
 
+  const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+  /**
+   * On a mouse, a pin opens its popup on hover. Closing waits a moment so the
+   * pointer can travel from the pin into the popup to follow its link; a click
+   * pins it open until closed. Touch
+   * keeps tap-to-open, which still works everywhere.
+   */
+  const openOnHover = (marker: L.Marker) => {
+    if (!canHover) return marker;
+
+    let closeTimer: ReturnType<typeof setTimeout> | undefined;
+    let pinned = false;
+    const cancelClose = () => clearTimeout(closeTimer);
+    const scheduleClose = () => {
+      cancelClose();
+      if (!pinned) closeTimer = setTimeout(() => marker.closePopup(), 250);
+    };
+
+    marker.on('mouseover', () => {
+      cancelClose();
+      marker.openPopup();
+    });
+    marker.on('mouseout', scheduleClose);
+    // Hover has already opened the popup, so Leaflet's own click handler
+    // toggles it shut; reopen it and keep it until closed explicitly.
+    marker.on('click', () => {
+      cancelClose();
+      pinned = true;
+      marker.openPopup();
+    });
+    marker.on('popupclose', () => {
+      pinned = false;
+    });
+    marker.on('popupopen', (event) => {
+      const el = event.popup.getElement();
+      el?.addEventListener('mouseenter', cancelClose);
+      el?.addEventListener('mouseleave', scheduleClose);
+    });
+
+    return marker;
+  };
+
   const toLatLngBounds = (bounds: MapBounds) =>
     L.latLngBounds(
       [bounds.minLat, bounds.minLng],
@@ -227,11 +270,13 @@ const json = JSON.stringify(data).replace(/</g, '\\u003c');
     fallback?.remove();
 
     const marker = (pin: MapPin) =>
-      L.marker([pin.lat, pin.lng], {
-        icon: pinIcon(pin.colour, pin.icon, pin.focus),
-        title: pin.name,
-        zIndexOffset: pin.focus ? 1000 : 0,
-      }).bindPopup(popupHtml(pin));
+      openOnHover(
+        L.marker([pin.lat, pin.lng], {
+          icon: pinIcon(pin.colour, pin.icon, pin.focus),
+          title: pin.name,
+          zIndexOffset: pin.focus ? 1000 : 0,
+        }).bindPopup(popupHtml(pin)),
+      );
 
     for (const pin of data.initial) marker(pin).addTo(map);
 
