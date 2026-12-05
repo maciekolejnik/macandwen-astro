@@ -4,13 +4,16 @@ import Layout from '../../layouts/Layout.astro';
 import PlaceCard from '../../components/PlaceCard.astro';
 import PlacesViewToggle from '../../components/PlacesViewToggle.astro';
 import TagFilter from '../../components/TagFilter.astro';
+import { tagSlug } from '../../lib/places-constants';
 import { loadIndex, rememberView } from '../../lib/places-view';
 
 // Reads the session, so it cannot be prerendered.
 export const prerender = false;
 
 const user = Astro.locals.user;
-const tag = Astro.url.searchParams.get('tag') || null;
+// Typed into a text box, so normalised the way a tag is: "Natural Park" and
+// `natural-park` are the same filter.
+const tag = tagSlug(Astro.url.searchParams.get('tag') ?? '') || null;
 
 // So that leaving an entry comes back here rather than to the other view.
 rememberView(Astro.cookies, 'list');

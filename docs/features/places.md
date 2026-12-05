@@ -630,9 +630,12 @@ at if that page ever slows down.
 | `/places/[slug]/edit` | The editor, loaded — owner only |
 | `/places/tags/[slug]` | Every visible entry with that tag, on a map and as cards |
 
-`/places` and `/places/list` take `?tag=<slug>` to narrow to one tag, set by a
-dropdown beside the view toggle. It is a plain GET form, so the filter lives in
-the query string and the toggle carries it from one view to the other.
+`/places` and `/places/list` take `?tag=` to narrow to one tag, set by a text
+box beside the view toggle. A text box rather than a dropdown, since a dropdown
+of every tag stops being readable long before the vocabulary stops growing: it
+suggests the visible tags as you type, and what is typed is matched the way
+tags are, so "natural PARK" finds "Natural park". It is a plain GET form, so the
+filter lives in the query string and the toggle carries it between views.
 
 All are `prerender = false`, since all read the session.
 
