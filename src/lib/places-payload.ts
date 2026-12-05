@@ -134,6 +134,17 @@ export function parsePlaceBody(body: Record<string, unknown>): Parsed {
   const photos = parsePhotos(body.photos);
   if ('message' in photos) return photos;
 
+  let tags: string[] | undefined;
+  if (body.tags !== undefined && body.tags !== null) {
+    if (
+      !Array.isArray(body.tags) ||
+      body.tags.some((item) => typeof item !== 'string')
+    ) {
+      return { message: '`tags` must be an array of strings' };
+    }
+    tags = body.tags as string[];
+  }
+
   return {
     input: {
       name,
@@ -150,6 +161,7 @@ export function parsePlaceBody(body: Record<string, unknown>): Parsed {
       location: location.value,
       activity: activity.value,
       photos: photos.value,
+      tags,
     },
   };
 }

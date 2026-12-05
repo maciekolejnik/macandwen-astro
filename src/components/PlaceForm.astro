@@ -4,6 +4,7 @@ import { listTypes } from '../lib/db/places';
 import AttributeFields from './AttributeFields.astro';
 import PhotoRow from './PhotoRow.astro';
 import PlacesMap from './PlacesMap.astro';
+import TagInput from './TagInput.astro';
 import {
   ACCESS_MAX_LENGTH,
   URL_MAX_LENGTH,
@@ -394,6 +395,18 @@ const hint = 'mt-1 text-xs text-stone-500';
     </div>
 
     <p class={hint}>Optional — leave it unrated until you have been.</p>
+  </fieldset>
+
+  <fieldset class="mt-6 rounded-lg border border-stone-200 p-4">
+    <legend class={`px-2 ${label}`}>Tags</legend>
+
+    <TagInput tags={place?.tags} />
+
+    <p class={hint}>
+      Anything that cuts across types — a natural park, dog friendly, good in
+      the rain. Press Enter or type a comma after each. Tags are shared, so
+      reuse one from the suggestions where it fits.
+    </p>
   </fieldset>
 
   <fieldset class="mt-6 rounded-lg border border-stone-200 p-4">
@@ -844,6 +857,14 @@ const hint = 'mt-1 text-xs text-stone-500';
             }
           : null,
         photos: collectedPhotos,
+        // Including whatever is still in the box, so a tag typed but not
+        // committed with Enter is not silently lost.
+        tags: [
+          ...[...document.querySelectorAll<HTMLElement>('[data-tag-list] [data-tag]')].map(
+            (chip) => chip.dataset.tag!,
+          ),
+          ...(el<HTMLInputElement>('place-tags')?.value.split(',') ?? []),
+        ],
       };
 
       try {

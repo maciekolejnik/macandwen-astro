@@ -112,6 +112,19 @@ describe('POST /api/places', () => {
     expect(place?.photos[0]).toMatchObject({ width: 1600, height: 1200 });
   });
 
+  it('refuses tags that are not a list of strings', async () => {
+    const user = await signedInUser();
+
+    const { status } = await call(POST, {
+      path: '/api/places',
+      method: 'POST',
+      cookie: user.headers.cookie,
+      body: { name: 'Somewhere', location: { typeId: LAKE }, tags: 'shady' },
+    });
+
+    expect(status).toBe(400);
+  });
+
   it('turns a signed-out visitor away', async () => {
     const { status } = await call(POST, {
       path: '/api/places',

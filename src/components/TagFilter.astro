@@ -1,0 +1,49 @@
+---
+import { listTags } from '../lib/db/places';
+
+/**
+ * Narrows the map or the list to one tag. A plain GET form, so the filter is
+ * the query string: it survives a reload, can be shared, and is carried across
+ * by the view toggle with no extra work.
+ */
+interface Props {
+  selected: string | null;
+}
+
+const { selected } = Astro.props;
+const tags = await listTags(Astro.locals.user);
+---
+
+{tags.length > 0 && (
+  <form method="get" class="flex items-center gap-2" data-tag-filter>
+    <label for="tag-filter" class="text-sm text-stone-600">Tag</label>
+    <select
+      id="tag-filter"
+      name="tag"
+      class="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm text-stone-700 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+    >
+      <option value="">All</option>
+      {tags.map((tag) => (
+        <option value={tag.slug} selected={tag.slug === selected}>
+          {tag.label} ({tag.count})
+        </option>
+      ))}
+    </select>
+    <noscript>
+      <button type="submit" class="rounded-lg border border-stone-300 px-3 py-1.5 text-sm">
+        Filter
+      </button>
+    </noscript>
+  </form>
+)}
+
+<script>
+  for (const form of document.querySelectorAll<HTMLFormElement>('[data-tag-filter]')) {
+    const select = form.querySelector('select')!;
+    select.addEventListener('change', () => {
+      // "All" drops the parameter rather than leaving an empty `?tag=`.
+      if (!select.value) select.disabled = true;
+      form.submit();
+    });
+  }
+</script>

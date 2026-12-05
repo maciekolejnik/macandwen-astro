@@ -3,6 +3,7 @@ import Container from '../../components/Container.astro';
 import Layout from '../../layouts/Layout.astro';
 import PlacesMap from '../../components/PlacesMap.astro';
 import PlacesViewToggle from '../../components/PlacesViewToggle.astro';
+import TagFilter from '../../components/TagFilter.astro';
 import { listVisible } from '../../lib/db/places';
 import { countUnmapped } from '../../lib/places-map';
 import { rememberView } from '../../lib/places-view';
@@ -11,6 +12,7 @@ import { rememberView } from '../../lib/places-view';
 export const prerender = false;
 
 const user = Astro.locals.user;
+const tag = Astro.url.searchParams.get('tag') || null;
 
 // So that leaving an entry comes back here rather than to the other view.
 rememberView(Astro.cookies, 'map');
@@ -18,7 +20,7 @@ rememberView(Astro.cookies, 'map');
 // One set, not two: the list splits "yours" from "everyone's" because a page
 // of cards would otherwise show the same entry twice, and a map has no such
 // problem — a pin is where it is regardless of who wrote it.
-const places = await listVisible(user);
+const places = await listVisible(user, { tag });
 const unmapped = countUnmapped(places);
 ---
 
@@ -48,8 +50,9 @@ const unmapped = countUnmapped(places);
 
     <!-- Below the header and hard left on both views, so switching between
          them does not slide the control out from under the pointer. -->
-    <div class="mt-6">
+    <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
       <PlacesViewToggle active="map" />
+      <TagFilter selected={tag} />
     </div>
 
     <div class="mt-8">
@@ -70,7 +73,11 @@ const unmapped = countUnmapped(places);
       </p>
     )}
 
-    {places.length === 0 && (
+    {places.length === 0 && tag && (
+      <p class="mt-3 text-sm text-stone-500">Nothing has that tag.</p>
+    )}
+
+    {places.length === 0 && !tag && (
       <p class="mt-3 text-sm text-stone-500">
         Nothing to show yet.{' '}
         {user ? (

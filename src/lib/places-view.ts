@@ -22,8 +22,11 @@ export type PlacesIndexView = {
  * predicate, and the split is only about not showing the same entry twice on
  * one page.
  */
-export async function loadIndex(viewer: Viewer): Promise<PlacesIndexView> {
-  const visible = await listVisible(viewer);
+export async function loadIndex(
+  viewer: Viewer,
+  { tag }: { tag?: string | null } = {},
+): Promise<PlacesIndexView> {
+  const visible = await listVisible(viewer, { tag });
 
   return splitSections(visible, viewer?.id);
 }
