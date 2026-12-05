@@ -1057,6 +1057,8 @@ async function assertTypes(normalised: NormalisedInput) {
  * falls back to a random suffix, since a race between two saves of the same
  * name would otherwise fail the insert.
  */
+const RESERVED_SLUGS = ['new', 'list', 'map', 'types'];
+
 async function uniqueSlug(name: string): Promise<string> {
   const base = slugify(name);
 
@@ -1067,6 +1069,8 @@ async function uniqueSlug(name: string): Promise<string> {
       or(eq(entry.slug, base), sql`${entry.slug} like ${`${base}-%`}`),
     );
   const taken = new Set(existing.map((row) => row.slug));
+  // Pages under /places/ that an entry's URL would otherwise be shadowed by.
+  for (const page of RESERVED_SLUGS) taken.add(page);
 
   if (!taken.has(base)) return base;
   for (let suffix = 2; suffix < 100; suffix += 1) {
