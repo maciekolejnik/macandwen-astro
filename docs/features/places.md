@@ -863,7 +863,7 @@ Each step is a mergeable change that leaves the site working.
    without Drizzle — the same reason `packing-list-limits.ts` exists. Covered by
    `places.test.ts` and `places-links.test.ts`.
 2. ~~**Read-only display.**~~ **Done.** `/places` lists what you can see, split
-   into "Yours" and "Shared with everyone"; `/places/[slug]` shows one entry.
+   into "Yours" and "From everyone else"; `/places/[slug]` shows one entry.
    The display rules live in `src/lib/places-view.ts` rather than in the pages,
    so they can be tested — see `places-view.test.ts`. A missing slug and a slug
    you are not allowed to see both return the same 404, since a distinguishable
