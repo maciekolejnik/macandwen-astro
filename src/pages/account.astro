@@ -85,6 +85,11 @@ const usedPercent = quota ? Math.min(100, Math.round((quota.used / quota.limit) 
                 Admin
               </span>
             )}
+            {user.role === 'admin' && (
+              <a href="/places/types" class="ml-2 text-xs text-emerald-700 hover:underline">
+                Manage place types
+              </a>
+            )}
           </div>
         </div>
 

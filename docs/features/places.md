@@ -370,10 +370,27 @@ a type" idea was going to be for, without the notification machinery. It sorts
 last and is never preselected, so it stays an escape hatch rather than a
 default.
 
-**There is no admin UI for types in the first release.** Adding one is a single
-`wrangler d1 execute` insert (see [database.md](./database.md)), which is
-acceptable while the only person adding types also has the database open. The
-table is shaped for the UI that comes later.
+**Types are managed at `/places/types`, by admins only.** The page lists every
+type, retired ones included, grouped by kind and in `position` order, with how
+many entries use each — linked from the account page, and a 404 for anybody
+else. It writes through `/api/place-types`, and the functions behind that
+(`src/lib/db/place-types.ts`) check the role themselves, so a route that forgot
+to would still be refused.
+
+- **Kind and slug are fixed once created.** The slug is derived from the label
+  and may be edited before the first save, never after; the id follows the
+  seeds, `loc_` or `act_` and the slug with underscores, taking a numeric
+  suffix if an older abbreviated id is in the way.
+- **Label, icon, colour, description and position are editable.** A new type
+  with no position goes after the rest of its kind but before `other`.
+- **Deactivating is the normal way out.** A retired type stops being offered
+  and keeps every entry that uses it; reactivating brings it back unchanged.
+- **Only an unused type can be deleted.** The check is a usage count before the
+  delete, answered with an error that says to deactivate instead, rather than
+  leaning on the foreign key to fail.
+
+Seeded types still ship in migrations, so a fresh database has them; anything
+added later is just a row.
 
 #### `entry_link`
 
@@ -926,8 +943,8 @@ rejected entry which is improved and resubmitted has a history. Nothing in the
 current schema blocks it: `visibility` is already a column an admin controls,
 and the review table only records how it came to change.
 
-**Type management and suggestions.** An admin UI over `entry_type`, and a way
-for a user to ask for a type that does not exist. The suggestion side needs a
+**Type suggestions.** Admins manage types at `/places/types` already; what is
+missing is a way for a user to ask for a type that does not exist. It needs a
 notification, and the project sends no mail today — so the first version is a
 pending count on an admin page, with the email hook as a single function called
 at the point of creation.
