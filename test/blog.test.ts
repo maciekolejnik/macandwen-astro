@@ -78,6 +78,16 @@ describe('blog: writing', () => {
     expect((await getBlogPostBySlug(slug, admin))?.activityDate).toBeNull();
   });
 
+  it('keeps an optional thumbnail, and rejects a bad one', async () => {
+    const admin = await signedInUser({ role: 'admin' });
+    const { id, slug } = await createBlogPost(admin, aPost({ thumbnailImage: '/media/thumb.webp' }));
+    expect((await listBlogPosts(admin))[0]?.thumbnailImage).toBe('/media/thumb.webp');
+
+    await updateBlogPost(admin, id, aPost({ thumbnailImage: '' }));
+    expect((await getBlogPostBySlug(slug, admin))?.thumbnailImage).toBeNull();
+    expect(() => normaliseBlogPostInput(aPost({ thumbnailImage: 'ftp://x' }))).toThrow('The thumbnail must be');
+  });
+
   it('shares tags with tips', async () => {
     const admin = await signedInUser({ role: 'admin' });
     await createTip(admin, { title: 'Rope', summary: 'A skinny 50m.', reviewedOn: '2026-01-01', tags: ['Scrambling'] });

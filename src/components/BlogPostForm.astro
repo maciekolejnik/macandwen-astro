@@ -147,7 +147,37 @@ const tab =
         </div>
       </div>
     </div>
-    <p class={hint}>Required — the banner on the post and the thumbnail on the lists.</p>
+    <p class={hint}>Required — the banner at the top of the post.</p>
+  </div>
+
+  <div class="mt-6">
+    <label for="post-thumbnail" class={label}>Thumbnail</label>
+    <div class="mt-2 flex items-start gap-3">
+      <img
+        id="post-thumbnail-preview"
+        src={post?.thumbnailImage ?? undefined}
+        hidden={!post?.thumbnailImage}
+        alt=""
+        class="h-16 w-24 shrink-0 rounded-md object-cover bg-stone-100"
+      />
+      <div class="flex-1">
+        <input
+          id="post-thumbnail"
+          type="text"
+          inputmode="url"
+          maxlength={BLOG_URL_MAX_LENGTH}
+          value={post?.thumbnailImage ?? ''}
+          placeholder="https://media.macandwen.com/…"
+          class={`${field} mt-0`}
+        />
+        <div class="mt-2 flex items-center gap-2">
+          <button type="button" id="upload-thumbnail" class={smallButton}>Upload</button>
+          <input id="upload-thumbnail-file" type="file" accept="image/*" hidden />
+          <span id="upload-thumbnail-status" class="text-xs text-stone-500"></span>
+        </div>
+      </div>
+    </div>
+    <p class={hint}>Optional — a different photo for the lists. Without one, the cover photo is used.</p>
   </div>
 
   <fieldset class="mt-6 rounded-lg border border-stone-200 p-4">
@@ -319,32 +349,40 @@ const tab =
       body.focus();
     });
 
-    const uploadButton = el<HTMLButtonElement>('upload-image');
-    const uploadFile = el<HTMLInputElement>('upload-image-file');
-    const uploadStatus = el<HTMLSpanElement>('upload-image-status');
-    const syncImagePreview = () => {
-      const value = image.value.trim();
-      imagePreview.hidden = !value;
-      if (value) imagePreview.src = value;
-    };
-    image.addEventListener('change', syncImagePreview);
-    uploadButton.addEventListener('click', () => uploadFile.click());
-    uploadFile.addEventListener('change', async () => {
-      const file = uploadFile.files?.[0];
-      uploadFile.value = '';
-      if (!file) return;
+    // A URL box with a preview and an Upload button; the cover and the
+    // thumbnail each have one.
+    function imagePicker(input: HTMLInputElement, preview: HTMLImageElement, name: string) {
+      const button = el<HTMLButtonElement>(`upload-${name}`);
+      const file = el<HTMLInputElement>(`upload-${name}-file`);
+      const status = el<HTMLSpanElement>(`upload-${name}-status`);
+      const sync = () => {
+        const value = input.value.trim();
+        preview.hidden = !value;
+        if (value) preview.src = value;
+      };
+      input.addEventListener('change', sync);
+      button.addEventListener('click', () => file.click());
+      file.addEventListener('change', async () => {
+        const chosen = file.files?.[0];
+        file.value = '';
+        if (!chosen) return;
 
-      clearError();
-      uploadButton.disabled = true;
-      uploadStatus.textContent = 'Uploading…';
-      const url = await upload(file);
-      uploadButton.disabled = false;
-      uploadStatus.textContent = '';
-      if (!url) return;
+        clearError();
+        button.disabled = true;
+        status.textContent = 'Uploading…';
+        const url = await upload(chosen);
+        button.disabled = false;
+        status.textContent = '';
+        if (!url) return;
 
-      image.value = url;
-      syncImagePreview();
-    });
+        input.value = url;
+        sync();
+      });
+    }
+
+    const thumbnail = el<HTMLInputElement>('post-thumbnail');
+    imagePicker(image, imagePreview, 'image');
+    imagePicker(thumbnail, el<HTMLImageElement>('post-thumbnail-preview'), 'thumbnail');
 
     /* ---------------------------------------------------------------- save */
 
@@ -358,6 +396,7 @@ const tab =
         summary: el<HTMLTextAreaElement>('post-summary').value,
         body: body.value,
         featuredImage: image.value,
+        thumbnailImage: thumbnail.value,
         publishedOn: el<HTMLInputElement>('post-published-on').value,
         activityDate: el<HTMLInputElement>('post-activity-date').value,
         status: el<HTMLInputElement>('post-published').checked ? 'published' : 'draft',

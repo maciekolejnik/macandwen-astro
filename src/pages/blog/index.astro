@@ -46,7 +46,7 @@ const tagLabel = tag ? posts[0]?.tags.find((t) => t.slug === tag)?.label ?? tag 
           <a href={`/blog/${post.slug}`} class="group flex gap-4 bg-white rounded-xl overflow-hidden border border-stone-200 hover:border-emerald-400 transition-colors shadow-sm hover:shadow-md">
             <div class="w-32 shrink-0 overflow-hidden bg-stone-100">
               <img
-                src={post.featuredImage}
+                src={post.thumbnailImage ?? post.featuredImage}
                 alt={post.title}
                 class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 loading="lazy"

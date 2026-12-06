@@ -12,7 +12,7 @@ const posts = await listBlogPosts(null, { limit: 12 });
     <a href={`/blog/${post.slug}`} class="group block bg-white rounded-xl overflow-hidden border border-stone-200 hover:border-emerald-400 transition-colors shadow-sm hover:shadow-md break-inside-avoid mb-6">
       <div class="overflow-hidden bg-stone-100">
         <img
-          src={post.featuredImage}
+          src={post.thumbnailImage ?? post.featuredImage}
           alt={post.title}
           class="w-full h-auto object-cover group-hover:scale-105 transition-transform duration-300"
           loading="lazy"

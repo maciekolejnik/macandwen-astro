@@ -10,7 +10,7 @@ export function parseBlogPostBody(
   for (const key of ['title', 'featuredImage', 'publishedOn'] as const) {
     if (typeof body[key] !== 'string') return { message: `\`${key}\` must be a string` };
   }
-  for (const key of ['summary', 'body', 'activityDate'] as const) {
+  for (const key of ['summary', 'body', 'thumbnailImage', 'activityDate'] as const) {
     const value = body[key];
     if (value !== undefined && value !== null && typeof value !== 'string') {
       return { message: `\`${key}\` must be a string` };
@@ -30,6 +30,7 @@ export function parseBlogPostBody(
       summary: body.summary as string | null | undefined,
       body: body.body as string | null | undefined,
       featuredImage: body.featuredImage as string,
+      thumbnailImage: body.thumbnailImage as string | null | undefined,
       status: body.status as BlogPostStatus | undefined,
       activityDate: body.activityDate as string | null | undefined,
       publishedOn: body.publishedOn as string,

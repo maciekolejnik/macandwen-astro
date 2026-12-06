@@ -970,6 +970,9 @@ export const blogPost = sqliteTable(
     // Markdown, rendered on request, so it exports as the file it came from.
     body: text("body").default("").notNull(),
     featuredImage: text("featured_image").notNull(),
+    // A different, usually tighter photo for the lists. The cover is used
+    // when there is none.
+    thumbnailImage: text("thumbnail_image"),
     // 'draft' | 'published'. A draft is seen by admins only.
     status: text("status").default("draft").notNull(),
     // When the trip or walk happened, if the post is about one. Often weeks

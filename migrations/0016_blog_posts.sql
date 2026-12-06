@@ -8,6 +8,7 @@ CREATE TABLE `blog_post` (
 	`summary` text,
 	`body` text DEFAULT '' NOT NULL,
 	`featured_image` text NOT NULL,
+	`thumbnail_image` text,
 	`status` text DEFAULT 'draft' NOT NULL,
 	`activity_date` text,
 	`published_on` text NOT NULL,

@@ -29,6 +29,7 @@ export type BlogPostSummary = {
   title: string;
   summary: string | null;
   featuredImage: string;
+  thumbnailImage: string | null;
   status: BlogPostStatus;
   activityDate: string | null;
   publishedOn: string;
@@ -42,6 +43,7 @@ export type BlogPostInput = {
   summary?: string | null;
   body?: string | null;
   featuredImage: string;
+  thumbnailImage?: string | null;
   status?: BlogPostStatus;
   activityDate?: string | null;
   publishedOn: string;
@@ -94,6 +96,7 @@ export function normaliseBlogPostInput(input: BlogPostInput) {
     summary: summary || null,
     body,
     featuredImage,
+    thumbnailImage: optionalUrl(input.thumbnailImage, 'The thumbnail', true, invalid),
     status,
     activityDate,
     publishedOn: isoDate(input.publishedOn, 'The publication date', invalid),
@@ -115,6 +118,7 @@ const summaryColumns = {
   title: blogPost.title,
   summary: blogPost.summary,
   featuredImage: blogPost.featuredImage,
+  thumbnailImage: blogPost.thumbnailImage,
   status: blogPost.status,
   activityDate: blogPost.activityDate,
   publishedOn: blogPost.publishedOn,

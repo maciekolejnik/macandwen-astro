@@ -21,13 +21,11 @@ editor's parts are shared.
 | `title` | Required. |
 | `summary` | Optional — most imported posts have none. |
 | `body` | Markdown, rendered on request. Never stored as HTML, so it exports as the file it came from. |
-| `featured_image` | Required. The hero on the post and the thumbnail on the lists. An absolute URL, or a `/media/…` path for a local upload. |
+| `featured_image` | Required. The hero on the post. An absolute URL, or a `/media/…` path for a local upload. |
+| `thumbnail_image` | Optional. A different, usually tighter photo for the lists; the cover is used without one. Imported from the old `small_image`. |
 | `status` | `draft` or `published`. Drafts are visible to admins only, and are a 404 to anybody else. |
 | `published_on` | The date shown and sorted on. Set by hand, so an import keeps its date and fixing a typo does not move a post. |
 | `activity_date` | Optional: when the trip happened. Often weeks before the write-up, so it is kept apart. Shown as "trip on …" when it differs from `published_on`. |
-
-The old frontmatter's `small_image` was dropped: the cover photo is the
-thumbnail, as it is for tips.
 
 ## Pages and API
 
@@ -85,4 +83,3 @@ of how the data was made; it has nothing to read any more.
 - **One tag page** at `/tags/[slug]` across places, tips and posts.
 - **Export**: an admin route that downloads every post and tip as Markdown with
   frontmatter rebuilt from the columns.
-- **A thumbnail size** for the lists, if full-size covers prove slow.
