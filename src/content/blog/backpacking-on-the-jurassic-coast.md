@@ -80,15 +80,15 @@ Pretty bay with an average beach. There's vehicle access (£5 full day parking) 
 
 Call us crazy or whatever you want but after having **walked roughly 50 miles over 3 days with 12 kg backpacks**, we still went climbing in the evening of day 3! Actually, Winspit Quarry is quite an interesting place to visit, climber or not, as it has been the movie set location for many series and films, "Doctor Who" being one of them, due to its particular disused state.
 
-![](https://lh3.googleusercontent.com/Ac3RMxQvw8v47XjYDKE5xkwz97ATVwQlMpuaao6uCFxvxt2RgJbwwy0mHlBsP5uFASJlo-fwvZtpr0zRi2I2d8Zz5TZYCZDAZGbb2fcNSx6LK7uD3rgjbjBuslBKjfOjI7WWRv33iMzgdqnZuH-Opovs35xdJSxMEIsl3TnKHzdr4g1yyqF5ZvC11bw4ihyADBNE-tWOPtUBqXdVO_Ekr2y0pfTSdrCFpyWEgktXB9zRIx-QLlT6spAHo0hJziGkoYhJqV37qeGPxztLqGDAH7ej2auVDy9S10QrrZQyhiCcAhInLipC-YCkoByLdADj_x7HsLiyREFM2HDfX2ws505X5X88kd8N2GIGVWWw4NqfG-SxWqzhiUecI9Qn6o8v38_xSTENRAUCJdwazCrdpqcyMQU8SNtvoEssH2PaMS6nDJM_aOb3Wa2a9WxR432SLidlKzFjDe0uD__38ZCwLxynY29Chj83tj9fu7c3Kuqwj69q5h7UM8d0EG7Rt_M9TOewZa-daUpFOScqhKLiyFhW0SMpUDG-nUXsAMb082JH5OxirIb3mkcm5F0-GEfESxQrqF6ujvmZ3xNhZuXGnCHV6lklJLoN6Q=w1610-h1208-no) *The quarry continues as you walk through the caves*
+![](https://media.macandwen.com/images/posts/backpacking-on-the-jurassic-coast/quarry-caves.webp) *The quarry continues as you walk through the caves*
 
 For us however, the sole reason to visit this former quarry was its reputation as one of the better crags for beginner sports climbing in the area.
 
-![](https://lh3.googleusercontent.com/28tHpBaeuZqmH_AzCglC3TjGbOnmbCUb6Y5AhdK1VeSrJAnMSSsTB9IbSk_TtVnmTBF5oqTdVcJ7ew-LRi3VNrs3-DTTjIRhwao-_-fT0p-jjatZykq_4tSeya9x57yNOmfZdIf0bNFAZmSWcIKg7jkkzAPfxAqKH1SN01Lr2_o81mmRDBjonfUif8CqOluq7hzbhWXgMDJSzrmSXSoWsmckGCs2k9ofrPq9lJGqemWrxL3j62O5f2NTwSPvjNDgRyZ0q10QP7pcKF0etNT2vfHksThdZiYx_tYof-KdZCTJpMyas6Ut6tSyeUYIJibBA5g0HmmyBoNkn_1yZdpBARdKKBBcqUEqkNkN1gUuls61F3nepLY71glIgUhYhd0zJL0jcGGC50Lp3pG01mJyOf-mZnfs0DGvDPGp6zMOxadhd_zOVkkTpqx-r8p3-cZ53B6ITBTTStZuZPk3KIWeDPFH92b5id5nrxHrfEXeUmi8wSyiJD1BzMf01XmuMewHL0UX6xZ2SUODgtCWeGDLhdND-gnV7C2wVn-x0ELDhsgRiyijA2DZ_oVopIq8Wmdv4vduNSdNP7NcjV8OKpo_-rPomxpXACJIVA=w907-h1208-no) *Happy Maciek in monkey mode*
+![](https://media.macandwen.com/images/posts/backpacking-on-the-jurassic-coast/monkey-mode.webp) *Happy Maciek in monkey mode*
 
 The climbs themselves, in our opinion, were not too great, but maybe that's due to our tiredness, slippery limestone and/or lack of time (literally soon after we arrived, all the others climbers were gone so you can guess how late it was). Still, we managed to cover a few easy climbs on the Quarryman's Wall, and practiced some abseiling too!
 
-![](https://lh3.googleusercontent.com/276k5kLl5pf2u9z-caC9LQaqpb2AkCvbUZI1KyxebVq0EH27-4JwY6RgsQj0kBekIWNLs62rt2N1YBwC3hmQ_PRD7swZ_iI7eXTBczonrlRfg9sHI0FtYStpn1z3OY-bJQIRcn5dJEvx95duib3KmcXtovTQrnfh9yojv1jwgFeT43Yom1beLBMOMG3Gck-PZLuW_ePNL321OgYoDkGs1FF10l8drnKEwZ1eggd2ucXYgxpMomF0l7_0bZ28HGns47MsuoXLfq2PPzWGYj-aXzlIoo4D3LiDoI3RBJ_QU7BOQ2Q3PJggeNyz-P1QNG22To-ew9WcJgEtnE86B3K-kO6Y3jq0aL01-WJHuXFvj4qka21bIcZryIFUQzWoxI9Fvgu1asKYoTvKvTc4JPyImdXGoqZ4ZANu5fU8MLaIN_wobhJmnhkeKlOUSqlFlPVKaZ4KfbpypTV8jzGYh3CsK3lJyUn4UrNFqcptdH-5kSD4ESQuGRQWas8oXmKkO-CTwPb6wFaT6aqXaUmh4X4KPIMCcpn52Eg7nGx8uYRglzvGvgN3Bs0pQDPny_TK05xlmJJ-hOVyMizFRGTo3cfmwAGXQbe1m5eS4A=w1610-h1208-no) *First time abseiling!*
+![](https://media.macandwen.com/images/posts/backpacking-on-the-jurassic-coast/abseil.webp) *First time abseiling!*
 
 We'll hopefully come back there for a full day at some point in the future and post a more detailed report of the crag.
 
