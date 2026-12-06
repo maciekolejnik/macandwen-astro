@@ -77,7 +77,7 @@ const activity = found?.activityDate && found.activityDate !== found.publishedOn
     )}
     {(post.tags.length > 0 || admin) && (
       <div class="mb-8 flex flex-wrap items-center gap-2 pb-6 border-b border-stone-200">
-        <TagChips tags={post.tags} hrefBase="/blog?tag=" />
+        <TagChips tags={post.tags} />
         {admin && (
           <a href={`/blog/${post.slug}/edit`} class="ml-auto text-xs font-medium text-emerald-700 hover:underline">Edit</a>
         )}
