@@ -210,18 +210,16 @@ const events = trip?.events ?? [];
     </p>
 
     <!--
-      Names of every place the editor may link to. A datalist rather than a
-      select: the list is the whole of Places, and typing is how you find
-      something in it. An unmatched name is kept as a plain title, so the
-      timeline never refuses what you meant.
+      `data-places` is every place the editor may link to, offered as
+      type-as-you-go suggestions rather than a select: the list is the whole
+      of Places, and typing is how you find something in it. An unmatched name
+      is kept as a plain title, so the timeline never refuses what you meant.
     -->
-    <datalist id="trip-places">
-      {places.map((place) => (
-        <option value={place.name} data-entry-id={place.id}></option>
-      ))}
-    </datalist>
-
-    <ul id="event-rows" class="mt-4 space-y-3">
+    <ul
+      id="event-rows"
+      class="mt-4 space-y-3"
+      data-places={JSON.stringify(places.map((place) => ({ value: place.id, label: place.name })))}
+    >
       {events.map((event) => (
         <TripEventRow event={event} />
       ))}
@@ -262,6 +260,7 @@ const events = trip?.events ?? [];
 </form>
 
 <script>
+  import { attachSuggestions, type ComboOption } from '../lib/combobox';
   import { attachPhotoEditor, type PhotoEditor } from '../lib/photo-editor';
   import { MAX_PHOTOS_PER_EVENT, MAX_PHOTOS_PER_TRIP } from '../lib/trips-constants';
 
@@ -321,13 +320,11 @@ const events = trip?.events ?? [];
     const eventRows = () =>
       [...rows.querySelectorAll('[data-event-row]')] as HTMLLIElement[];
 
-    /** Place name to entry id, built once from the datalist. */
-    const byName = new Map<string, string>();
-    for (const option of document.querySelectorAll(
-      '#trip-places option',
-    ) as NodeListOf<HTMLOptionElement>) {
-      byName.set(option.value.toLocaleLowerCase(), option.dataset.entryId ?? '');
-    }
+    const places: ComboOption[] = JSON.parse(rows.dataset.places ?? '[]');
+    /** Place name to entry id. */
+    const byName = new Map(
+      places.map((place) => [place.label.toLocaleLowerCase(), place.value]),
+    );
 
     // Cast rather than a generic: the Worker types define their own `Element`
     // (HTMLRewriter's), which a `querySelector<T>` constraint resolves against.
@@ -369,6 +366,22 @@ const events = trip?.events ?? [];
       });
     };
 
+    /** Suggestions only; with none picked, what was typed stands as a title. */
+    const attachPlaceSuggestions = (row: HTMLElement) => {
+      const input = field<HTMLInputElement>(row, '[data-event-place]');
+      const suggestions = attachSuggestions({
+        input,
+        list: field<HTMLUListElement>(row, '[data-event-place-list]'),
+        options: () => places,
+        onPick: (place) => {
+          input.value = place.label;
+          resolvePlace(row);
+        },
+        emptyText: 'No saved place — kept as a title',
+      });
+      input.addEventListener('focus', () => suggestions.open());
+    };
+
     const addRow = (focus = true) => {
       const clone = template.content.cloneNode(true) as DocumentFragment;
       const row = clone.querySelector('[data-event-row]') as HTMLLIElement;
@@ -384,6 +397,7 @@ const events = trip?.events ?? [];
 
       rows.appendChild(clone);
       attachEventPhotos(row);
+      attachPlaceSuggestions(row);
       paint();
 
       if (focus) field<HTMLInputElement>(row, '[data-event-place]').focus();
@@ -416,7 +430,10 @@ const events = trip?.events ?? [];
     };
 
     // The rows the server drew. Ones added later are wired as they are made.
-    for (const row of eventRows()) attachEventPhotos(row);
+    for (const row of eventRows()) {
+      attachEventPhotos(row);
+      attachPlaceSuggestions(row);
+    }
 
     const tripPhotos =
       galleryRows && galleryTemplate && addTripPhoto

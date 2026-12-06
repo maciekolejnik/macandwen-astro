@@ -1,5 +1,6 @@
 ---
 import type { PlaceLink, PlaceSummary } from '../lib/db/places';
+import Combobox from './Combobox.astro';
 import { NOTE_MAX_LENGTH, RELATIONS, RELATION_NAMES } from '../lib/places-constants';
 
 interface Props {
@@ -91,14 +92,13 @@ const others = candidates.filter((candidate) => candidate.id !== placeId);
 
         <label class="block flex-1">
           <span class="text-xs uppercase tracking-wide text-stone-400">That one</span>
-          <select
-            data-link-target
+          <Combobox
+            id="link-target"
             class="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
-          >
-            {others.map((other) => (
-              <option value={other.id}>{other.name}</option>
-            ))}
-          </select>
+            options={others.map((other) => ({ value: other.id, label: other.name }))}
+            placeholder="Start typing a place…"
+            empty="No matching place"
+          />
         </label>
 
         <input
@@ -128,7 +128,7 @@ const others = candidates.filter((candidate) => candidate.id !== placeId);
     const placeId = root.dataset.placeId!;
     const errorBox = root.querySelector<HTMLElement>('[data-link-error]')!;
     const relation = root.querySelector('[data-link-relation]') as HTMLSelectElement | null;
-    const target = root.querySelector('[data-link-target]') as HTMLSelectElement | null;
+    const target = document.getElementById('link-target') as HTMLInputElement | null;
     const note = root.querySelector<HTMLInputElement>('[data-link-note]');
     const add = root.querySelector<HTMLButtonElement>('[data-add-link]');
 
@@ -168,7 +168,12 @@ const others = candidates.filter((candidate) => candidate.id !== placeId);
     };
 
     add?.addEventListener('click', () => {
-      if (!relation || !target || !target.value) return;
+      if (!relation || !target) return;
+      if (!target.value) {
+        showError('Choose a place to link to.');
+        document.getElementById('link-target-input')?.focus();
+        return;
+      }
 
       void send(
         'POST',
