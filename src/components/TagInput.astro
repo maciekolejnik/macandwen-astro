@@ -1,17 +1,20 @@
 ---
 import { listTags } from '../lib/db/places';
-import type { PlaceTag } from '../lib/db/places';
-import { MAX_TAGS, TAG_MAX_LENGTH } from '../lib/tags';
+import { MAX_TAGS, TAG_MAX_LENGTH, type Tag } from '../lib/tags';
 
 interface Props {
-  tags?: PlaceTag[];
+  tags?: Tag[];
+  /** Defaults to the tags on places the visitor can see. */
+  suggestions?: Tag[];
+  id?: string;
 }
 
-const { tags = [] } = Astro.props;
+const { tags = [], id = 'place-tags' } = Astro.props;
 
 // Suggestions come from what the visitor can already see, so a tag used only
 // on somebody else's private entries is never offered.
-const suggestions = await listTags(Astro.locals.user);
+const suggestions = Astro.props.suggestions ?? (await listTags(Astro.locals.user));
+const listId = `${id}-suggestions`;
 
 const chip =
   'inline-flex items-center gap-1 rounded-full border border-stone-300 bg-stone-50 py-0.5 pl-2.5 pr-1 text-sm text-stone-700';
@@ -39,16 +42,16 @@ const removeButton =
   </template>
 
   <input
-    id="place-tags"
+    id={id}
     type="text"
-    list="place-tag-suggestions"
+    list={listId}
     maxlength={TAG_MAX_LENGTH}
     autocomplete="off"
     placeholder="Natural park, dog friendly…"
     class="mt-2 w-full rounded-lg border border-stone-300 bg-white px-4 py-2 text-stone-900 outline-none transition-colors focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
   />
 
-  <datalist id="place-tag-suggestions">
+  <datalist id={listId}>
     {suggestions.map((tag) => <option value={tag.label} />)}
   </datalist>
 </div>

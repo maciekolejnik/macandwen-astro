@@ -901,3 +901,56 @@ export const tripEventRelations = relations(tripEvent, ({ one, many }) => ({
   }),
   photos: many(tripPhoto),
 }));
+
+/**
+ * Recommendations — apps, gear, setups. Written by admins in the site rather
+ * than as Markdown files, so publishing one needs no PR. See
+ * docs/features/tips.md.
+ */
+export const tip = sqliteTable(
+  "tip",
+  {
+    id: text("id").primaryKey(),
+    // Derived from the title once and then frozen, like a place's.
+    slug: text("slug").notNull().unique(),
+    title: text("title").notNull(),
+    summary: text("summary").notNull(),
+    // Markdown, rendered on request. Never stored as HTML, so it exports as
+    // the same file it would have been.
+    body: text("body").default("").notNull(),
+    link: text("link"),
+    featuredImage: text("featured_image"),
+    // 'draft' | 'published'. A draft is seen by admins only.
+    status: text("status").default("draft").notNull(),
+    // The date we last stood behind it, set by hand: fixing a typo is not a
+    // re-endorsement, so this is not the row's modification time.
+    reviewedOn: text("reviewed_on").notNull(),
+    authorId: text("author_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .$onUpdate(() => /* @__PURE__ */ new Date())
+      .notNull(),
+  },
+  (table) => [index("tip_status_reviewedOn_idx").on(table.status, table.reviewedOn)],
+);
+
+export const tipTag = sqliteTable(
+  "tip_tag",
+  {
+    tipId: text("tip_id")
+      .notNull()
+      .references(() => tip.id, { onDelete: "cascade" }),
+    tagSlug: text("tag_slug")
+      .notNull()
+      .references(() => tag.slug, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.tipId, table.tagSlug] }),
+    index("tip_tag_tagSlug_idx").on(table.tagSlug),
+  ],
+);

@@ -1,0 +1,32 @@
+---
+import Container from '../../components/Container.astro';
+import Layout from '../../layouts/Layout.astro';
+import NotFound from '../../components/NotFound.astro';
+import TipForm from '../../components/TipForm.astro';
+import { isAdmin } from '../../lib/db/places';
+
+// Reads the session, so it cannot be prerendered.
+export const prerender = false;
+
+const user = Astro.locals.user;
+
+if (!user) {
+  return Astro.redirect('/login?redirectTo=/tips/new');
+}
+
+// A non-admin gets the same page as a missing one: nothing here is theirs.
+const allowed = isAdmin(user);
+if (!allowed) Astro.response.status = 404;
+---
+
+{allowed ? (
+<Layout title="Write a tip">
+  <Container width="detail" class="py-12">
+    <a href="/tips" class="text-sm text-stone-500 transition-colors hover:text-emerald-700">&larr; Tips</a>
+    <h1 class="mt-4 text-3xl font-bold text-stone-900">Write a tip</h1>
+    <TipForm />
+  </Container>
+</Layout>
+) : (
+<NotFound backHref="/tips" backLabel="← All tips" />
+)}

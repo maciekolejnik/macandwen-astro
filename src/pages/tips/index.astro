@@ -1,11 +1,20 @@
 ---
-import { getCollection } from 'astro:content';
 import Layout from '../../layouts/Layout.astro';
 import TipCard from '../../components/TipCard.astro';
 import Container from '../../components/Container.astro';
+import { isAdmin } from '../../lib/db/places';
+import { listTips } from '../../lib/db/tips';
+import { tagSlug } from '../../lib/tags';
 
-const tips = (await getCollection('tips'))
-  .sort((a, b) => new Date(b.data.updated).getTime() - new Date(a.data.updated).getTime());
+// Reads D1 and the session (an admin also sees drafts), so not prerendered.
+export const prerender = false;
+
+const user = Astro.locals.user;
+const admin = isAdmin(user);
+const tag = tagSlug(Astro.url.searchParams.get('tag') ?? '') || null;
+
+const tips = await listTips(user, { tag });
+const tagLabel = tag ? tips[0]?.tags.find((t) => t.slug === tag)?.label ?? tag : null;
 ---
 
 <Layout
@@ -13,14 +22,33 @@ const tips = (await getCollection('tips'))
   description="Apps, gear and setups we actually use and recommend."
 >
   <Container width="reading" class="py-12">
-    <h1 class="text-3xl font-bold text-stone-900">Tips</h1>
+    <div class="flex items-start justify-between gap-4">
+      <h1 class="text-3xl font-bold text-stone-900">Tips</h1>
+      {admin && (
+        <a
+          href="/tips/new"
+          class="shrink-0 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700"
+        >
+          Write a tip
+        </a>
+      )}
+    </div>
     <p class="mt-3 text-stone-600">
       The apps, gear and setups we actually use. Everything here is something we
       would recommend to a friend, kept up to date so it stays worth trusting.
     </p>
 
+    {tagLabel && (
+      <p class="mt-6 text-sm text-stone-600">
+        Tagged <span class="font-medium text-stone-900">#{tagLabel}</span> ·{' '}
+        <a href="/tips" class="text-emerald-700 hover:underline">show all</a>
+      </p>
+    )}
+
     {tips.length === 0 ? (
-      <p class="mt-10 text-stone-500">Nothing here yet — the first tips are on their way.</p>
+      <p class="mt-10 text-stone-500">
+        {tag ? 'No tips with that tag.' : 'Nothing here yet — the first tips are on their way.'}
+      </p>
     ) : (
       <div class="mt-10 grid gap-4">
         {tips.map(tip => <TipCard tip={tip} />)}

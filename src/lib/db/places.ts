@@ -39,7 +39,7 @@ import {
   isValidLongitude,
   slugify,
 } from '../places-constants';
-import { MAX_TAGS, TAG_MAX_LENGTH, tagSlug } from '../tags';
+import { normaliseTags as normaliseTagLabels, parseTags, type Tag } from '../tags';
 import type {
   Difficulty,
   DurationBucket,
@@ -65,10 +65,7 @@ export type PlaceTypeRef = {
   colour: string | null;
 };
 
-export type PlaceTag = {
-  slug: string;
-  label: string;
-};
+export type PlaceTag = Tag;
 
 export type PlaceSummary = {
   id: string;
@@ -271,14 +268,6 @@ const tagsJson = sql<string>`(
   from ${entryTag} join ${tag} on ${tag.slug} = ${entryTag.tagSlug}
   where ${entryTag.entryId} = ${entry.id}
 )`;
-
-function parseTags(raw: string | null): PlaceTag[] {
-  const tags = JSON.parse(raw ?? '[]') as PlaceTag[];
-
-  return tags.sort((a, b) =>
-    a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }),
-  );
-}
 
 function summarySelection() {
   return {
@@ -830,30 +819,6 @@ export async function listTags(viewer: Viewer): Promise<TagCount[]> {
   return rows;
 }
 
-/**
- * Trims, collapses inner whitespace and merges labels that differ only in
- * case, accents or punctuation — the first spelling wins within one save, and
- * an existing tag's label wins over both, since that row is only inserted if
- * it is new.
- */
-function normaliseTags(labels: string[] | undefined): PlaceTag[] {
-  const seen = new Map<string, PlaceTag>();
-
-  for (const raw of labels ?? []) {
-    const label = raw.trim().replace(/\s+/g, ' ');
-    const slug = tagSlug(label);
-    if (!slug) continue;
-    if (label.length > TAG_MAX_LENGTH) {
-      invalid(`A tag must be ${TAG_MAX_LENGTH} characters or fewer`);
-    }
-    if (!seen.has(slug)) seen.set(slug, { slug, label });
-  }
-
-  if (seen.size > MAX_TAGS) invalid(`At most ${MAX_TAGS} tags`);
-
-  return [...seen.values()];
-}
-
 /* -------------------------------------------------------------- validation */
 
 function trimmedOrNull(
@@ -1122,7 +1087,7 @@ export function normaliseInput(
       : null,
     activity,
     photos,
-    tags: normaliseTags(input.tags),
+    tags: normaliseTagLabels(input.tags, invalid),
   };
 }
 
