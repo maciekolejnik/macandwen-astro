@@ -1,4 +1,5 @@
 ---
+import TagChips from './TagChips.astro';
 import { formatDate } from '../lib/dates';
 import type { BlogPostSummary } from '../lib/db/blog';
 
@@ -9,16 +10,17 @@ interface Props {
 const { post } = Astro.props;
 ---
 
-<a href={`/blog/${post.slug}`} class="group flex gap-4 bg-white rounded-xl overflow-hidden border border-stone-200 hover:border-emerald-400 transition-colors shadow-sm hover:shadow-md">
+<!-- The title's link is stretched over the card, so the tag chips can be links too. -->
+<article class="group relative flex gap-4 bg-white rounded-xl overflow-hidden border border-stone-200 hover:border-emerald-400 transition-colors shadow-sm hover:shadow-md">
   <div class="w-32 shrink-0 overflow-hidden bg-stone-100">
     <img
       src={post.thumbnailImage ?? post.featuredImage}
-      alt={post.title}
+      alt=""
       class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
       loading="lazy"
     />
   </div>
-  <div class="py-4 pr-4 flex flex-col justify-center">
+  <div class="min-w-0 py-4 pr-4 flex flex-col justify-center">
     <p class="text-xs text-stone-400 mb-1">
       {formatDate(post.publishedOn, 'short')}
       {post.status === 'draft' && (
@@ -26,10 +28,11 @@ const { post } = Astro.props;
       )}
     </p>
     <h2 class="font-semibold text-stone-900 group-hover:text-emerald-700 transition-colors leading-snug text-sm">
-      {post.title}
+      <a href={`/blog/${post.slug}`} class="after:absolute after:inset-0">{post.title}</a>
     </h2>
     {post.summary && (
       <p class="mt-1 text-xs text-stone-500 line-clamp-2">{post.summary}</p>
     )}
+    <TagChips tags={post.tags} size="sm" class="mt-2" />
   </div>
-</a>
+</article>

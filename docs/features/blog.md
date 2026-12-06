@@ -30,7 +30,9 @@ editor's parts are shared.
 ## Pages and API
 
 - `/blog` and `/blog/[slug]` are rendered on request. `/blog?tag=` filters by tag; tag chips go to the shared
-  `/tags/[slug]` page (`docs/features/tags.md`).
+  `/tags/[slug]` page (`docs/features/tags.md`). Post cards (`BlogPostCard.astro`)
+  show tag chips; the title link is stretched over the card so the chips can be
+  links too, as on tip cards.
 - `/blog/new` and `/blog/[slug]/edit` are the editor (`BlogPostForm.astro`), for
   admins. Anybody else gets a 404.
 - `POST /api/blog`, `PATCH` and `DELETE /api/blog/[id]`. 401 signed out, 403 for
@@ -85,6 +87,5 @@ of how the data was made; it has nothing to read any more.
 
 ## Future deliverables
 
-- **One tag page** at `/tags/[slug]` across places, tips and posts.
 - **Export**: an admin route that downloads every post and tip as Markdown with
   frontmatter rebuilt from the columns.
