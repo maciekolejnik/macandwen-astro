@@ -954,3 +954,59 @@ export const tipTag = sqliteTable(
     index("tip_tag_tagSlug_idx").on(table.tagSlug),
   ],
 );
+
+/**
+ * Blog posts. Kept apart from tips so either can grow its own columns; they
+ * share rendering, tags and the editor's parts. See docs/features/blog.md.
+ */
+export const blogPost = sqliteTable(
+  "blog_post",
+  {
+    id: text("id").primaryKey(),
+    // Derived from the title once and then frozen, so links keep working.
+    slug: text("slug").notNull().unique(),
+    title: text("title").notNull(),
+    summary: text("summary"),
+    // Markdown, rendered on request, so it exports as the file it came from.
+    body: text("body").default("").notNull(),
+    featuredImage: text("featured_image").notNull(),
+    // A different, usually tighter photo for the lists. The cover is used
+    // when there is none.
+    thumbnailImage: text("thumbnail_image"),
+    // 'draft' | 'published'. A draft is seen by admins only.
+    status: text("status").default("draft").notNull(),
+    // When the trip or walk happened, if the post is about one. Often weeks
+    // before it was written up, so it is not the publication date.
+    activityDate: text("activity_date"),
+    // The date shown and sorted on. Set by hand, so an imported post keeps
+    // its original date and a correction does not bump a post to the top.
+    publishedOn: text("published_on").notNull(),
+    authorId: text("author_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .$onUpdate(() => /* @__PURE__ */ new Date())
+      .notNull(),
+  },
+  (table) => [index("blog_post_status_publishedOn_idx").on(table.status, table.publishedOn)],
+);
+
+export const blogPostTag = sqliteTable(
+  "blog_post_tag",
+  {
+    postId: text("post_id")
+      .notNull()
+      .references(() => blogPost.id, { onDelete: "cascade" }),
+    tagSlug: text("tag_slug")
+      .notNull()
+      .references(() => tag.slug, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.postId, table.tagSlug] }),
+    index("blog_post_tag_tagSlug_idx").on(table.tagSlug),
+  ],
+);

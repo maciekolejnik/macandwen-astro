@@ -1,32 +1,45 @@
 ---
 import Container from '../../components/Container.astro';
-import { getCollection, render } from 'astro:content';
 import Layout from '../../layouts/Layout.astro';
+import NotFound from '../../components/NotFound.astro';
+import TagChips from '../../components/TagChips.astro';
+import { isAdmin } from '../../lib/db/places';
+import { getBlogPostBySlug } from '../../lib/db/blog';
+import { formatDate } from '../../lib/dates';
+import { renderMarkdown } from '../../lib/markdown';
 
-export async function getStaticPaths() {
-  const posts = await getCollection('blog');
-  return posts.map(post => ({
-    params: { slug: post.id },
-    props: { post },
-  }));
+// Reads D1 and the session (a draft is visible to admins only).
+export const prerender = false;
+
+const user = Astro.locals.user;
+const admin = isAdmin(user);
+const found = await getBlogPostBySlug(Astro.params.slug!, user);
+
+if (!found) {
+  Astro.response.status = 404;
 }
 
-const { post } = Astro.props;
-const { Content } = await render(post);
-
-const displayDate = post.data.publishdate ?? post.data.date;
+const post = found!;
+const html = found ? await renderMarkdown(found.body) : '';
+// Only worth saying when the trip and the write-up are on different days.
+const activity = found?.activityDate && found.activityDate !== found.publishedOn
+  ? found.activityDate
+  : null;
 ---
 
+{!found ? (
+<NotFound backHref="/blog" backLabel="← All posts" />
+) : (
 <Layout
-  title={post.data.title}
-  description={post.data.summary}
-  image={post.data.featured_image}
+  title={post.title}
+  description={post.summary ?? undefined}
+  image={post.featuredImage}
 >
   <!-- Full-width hero -->
   <div class="relative w-full h-[65vh] min-h-[400px] overflow-hidden bg-stone-900">
     <img
-      src={post.data.featured_image}
-      alt={post.data.title}
+      src={post.featuredImage}
+      alt={post.title}
       class="absolute inset-0 w-full h-full object-cover"
     />
     <!-- Gradient: dark at top (for back link) and heavy at bottom (for title) -->
@@ -44,13 +57,12 @@ const displayDate = post.data.publishdate ?? post.data.date;
     <!-- Title + date — centred to match article content width -->
     <div class="absolute bottom-0 left-0 right-0 pb-8 sm:pb-12">
     <Container width="reading">
-      {displayDate && (
-        <p class="text-sm text-white/60 mb-3">
-          {new Date(displayDate).toLocaleDateString('en-GB', { year: 'numeric', month: 'long', day: 'numeric' })}
-        </p>
-      )}
+      <p class="text-sm text-white/60 mb-3">
+        {formatDate(post.publishedOn)}
+        {activity && <span> · trip on {formatDate(activity)}</span>}
+      </p>
       <h1 class="text-3xl sm:text-5xl font-bold text-white leading-tight">
-        {post.data.title}
+        {post.title}
       </h1>
     </Container>
     </div>
@@ -58,11 +70,25 @@ const displayDate = post.data.publishdate ?? post.data.date;
 
   <!-- Post content -->
   <Container as="article" width="reading" class="py-12">
+    {post.status === 'draft' && (
+      <p class="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        This is a draft — only admins can see it.
+      </p>
+    )}
+    {(post.tags.length > 0 || admin) && (
+      <div class="mb-8 flex flex-wrap items-center gap-2 pb-6 border-b border-stone-200">
+        <TagChips tags={post.tags} hrefBase="/blog?tag=" />
+        {admin && (
+          <a href={`/blog/${post.slug}/edit`} class="ml-auto text-xs font-medium text-emerald-700 hover:underline">Edit</a>
+        )}
+      </div>
+    )}
     <div class="prose prose-stone prose-lg max-w-none
       prose-headings:font-bold prose-headings:text-stone-900
       prose-a:text-emerald-700 prose-a:no-underline hover:prose-a:underline
       prose-img:rounded-lg prose-img:shadow-md">
-      <Content />
+      <Fragment set:html={html} />
     </div>
   </Container>
 </Layout>
+)}

@@ -1,0 +1,32 @@
+---
+import { listBlogPosts } from '../lib/db/blog';
+import { formatDate } from '../lib/dates';
+
+// Rendered as a server island on the prerendered homepage. Published posts
+// only, even for an admin: the homepage is the public face.
+const posts = await listBlogPosts(null, { limit: 12 });
+---
+
+<div class="columns-1 sm:columns-2 lg:columns-3 gap-6">
+  {posts.map(post => (
+    <a href={`/blog/${post.slug}`} class="group block bg-white rounded-xl overflow-hidden border border-stone-200 hover:border-emerald-400 transition-colors shadow-sm hover:shadow-md break-inside-avoid mb-6">
+      <div class="overflow-hidden bg-stone-100">
+        <img
+          src={post.thumbnailImage ?? post.featuredImage}
+          alt={post.title}
+          class="w-full h-auto object-cover group-hover:scale-105 transition-transform duration-300"
+          loading="lazy"
+        />
+      </div>
+      <div class="p-4">
+        <p class="text-xs text-stone-400 mb-1">{formatDate(post.publishedOn)}</p>
+        <h3 class="font-semibold text-stone-900 group-hover:text-emerald-700 transition-colors leading-snug">
+          {post.title}
+        </h3>
+        {post.summary && (
+          <p class="mt-2 text-sm text-stone-500 line-clamp-2">{post.summary}</p>
+        )}
+      </div>
+    </a>
+  ))}
+</div>

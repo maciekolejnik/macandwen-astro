@@ -1,0 +1,458 @@
+---
+import TagInput from './TagInput.astro';
+import { listTags } from '../lib/db/places';
+import { listTipTags } from '../lib/db/tips';
+import {
+  BLOG_BODY_MAX_LENGTH,
+  BLOG_SUMMARY_MAX_LENGTH,
+  BLOG_TITLE_MAX_LENGTH,
+  BLOG_URL_MAX_LENGTH,
+  listBlogPostTags,
+  type BlogPost,
+} from '../lib/db/blog';
+import type { Tag } from '../lib/tags';
+
+interface Props {
+  post?: BlogPost;
+}
+
+const { post } = Astro.props;
+const isEdit = Boolean(post);
+const user = Astro.locals.user;
+
+// Tags are one vocabulary, so a post is offered what posts, tips and places
+// already use — and it lands on the same tag either way.
+const bySlug = new Map<string, Tag>();
+const known = [
+  ...(await listBlogPostTags(user)),
+  ...(await listTipTags(user)),
+  ...(await listTags(user)),
+];
+for (const tag of known) {
+  if (!bySlug.has(tag.slug)) bySlug.set(tag.slug, { slug: tag.slug, label: tag.label });
+}
+const suggestions = [...bySlug.values()].sort((a, b) =>
+  a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }),
+);
+
+const today = new Date().toISOString().slice(0, 10);
+
+const field =
+  'mt-2 w-full rounded-lg border border-stone-300 bg-white px-4 py-2 text-stone-900 outline-none transition-colors focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500';
+const label = 'text-sm font-medium text-stone-700';
+const hint = 'mt-1 text-xs text-stone-500';
+const smallButton =
+  'rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm text-stone-700 transition-colors hover:bg-stone-100 disabled:opacity-50';
+const tab =
+  'rounded-t-lg border border-b-0 px-4 py-1.5 text-sm transition-colors aria-selected:border-stone-300 aria-selected:bg-white aria-selected:text-stone-900 border-transparent text-stone-500 hover:text-stone-800';
+---
+
+<form
+  id="post-form"
+  data-post-id={post?.id}
+  data-post-slug={post?.slug}
+  action={isEdit ? `/api/blog/${post!.id}` : '/api/blog'}
+  class="mt-8"
+  novalidate
+>
+  <p
+    id="form-error"
+    role="alert"
+    hidden
+    class="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+  >
+  </p>
+
+  <label class="block">
+    <span class={label}>Title</span>
+    <input
+      id="post-title"
+      type="text"
+      required
+      maxlength={BLOG_TITLE_MAX_LENGTH}
+      value={post?.title ?? ''}
+      placeholder="Traversing the Bernia Ridge"
+      class={field}
+    />
+    {isEdit && <p class={hint}>The address stays /blog/{post!.slug} whatever the title becomes.</p>}
+  </label>
+
+  <label class="mt-6 block">
+    <span class={label}>Summary</span>
+    <textarea
+      id="post-summary"
+      rows="2"
+      maxlength={BLOG_SUMMARY_MAX_LENGTH}
+      placeholder="A long, sustained scramble with views throughout."
+      class={field}>{post?.summary ?? ''}</textarea>
+    <p class={hint}>Optional — a sentence or two under the title on the lists.</p>
+  </label>
+
+  <div class="mt-6">
+    <div class="flex items-end justify-between gap-2">
+      <div role="tablist" class="flex gap-1 border-b border-stone-300 -mb-px">
+        <button type="button" role="tab" id="tab-write" aria-selected="true" aria-controls="post-body" class={tab}>
+          Write
+        </button>
+        <button type="button" role="tab" id="tab-preview" aria-selected="false" aria-controls="post-preview" class={tab}>
+          Preview
+        </button>
+      </div>
+      <button type="button" id="insert-photo" class={`${smallButton} mb-1`}>Insert photo</button>
+      <input id="insert-photo-file" type="file" accept="image/*" hidden />
+    </div>
+    <textarea
+      id="post-body"
+      rows="16"
+      maxlength={BLOG_BODY_MAX_LENGTH}
+      aria-label="Text, in Markdown"
+      placeholder="Where we went, how it went, and what to know before you go."
+      class="w-full rounded-b-lg rounded-tr-lg border border-stone-300 bg-white px-4 py-3 font-mono text-sm text-stone-900 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">{post?.body ?? ''}</textarea>
+    <div
+      id="post-preview"
+      hidden
+      class="min-h-[20rem] rounded-b-lg rounded-tr-lg border border-stone-300 bg-white px-6 py-4 prose prose-stone max-w-none prose-a:text-emerald-700 prose-img:rounded-lg"
+    >
+    </div>
+    <p class={hint}>
+      Markdown: <code>**bold**</code>, <code>## Heading</code>, <code>[text](https://…)</code>,
+      <code>- list</code>. YouTube and Strava embeds can be pasted as their iframe code.
+    </p>
+  </div>
+
+  <div class="mt-6">
+    <label for="post-image" class={label}>Cover photo</label>
+    <div class="mt-2 flex items-start gap-3">
+      <img
+        id="post-image-preview"
+        src={post?.featuredImage ?? undefined}
+        hidden={!post?.featuredImage}
+        alt=""
+        class="h-16 w-24 shrink-0 rounded-md object-cover bg-stone-100"
+      />
+      <div class="flex-1">
+        <input
+          id="post-image"
+          type="text"
+          inputmode="url"
+          maxlength={BLOG_URL_MAX_LENGTH}
+          value={post?.featuredImage ?? ''}
+          placeholder="https://media.macandwen.com/…"
+          class={`${field} mt-0`}
+        />
+        <div class="mt-2 flex items-center gap-2">
+          <button type="button" id="upload-image" class={smallButton}>Upload</button>
+          <input id="upload-image-file" type="file" accept="image/*" hidden />
+          <span id="upload-image-status" class="text-xs text-stone-500"></span>
+        </div>
+      </div>
+    </div>
+    <p class={hint}>Required — the banner at the top of the post.</p>
+  </div>
+
+  <div class="mt-6">
+    <label for="post-thumbnail" class={label}>Thumbnail</label>
+    <div class="mt-2 flex items-start gap-3">
+      <img
+        id="post-thumbnail-preview"
+        src={post?.thumbnailImage ?? undefined}
+        hidden={!post?.thumbnailImage}
+        alt=""
+        class="h-16 w-24 shrink-0 rounded-md object-cover bg-stone-100"
+      />
+      <div class="flex-1">
+        <input
+          id="post-thumbnail"
+          type="text"
+          inputmode="url"
+          maxlength={BLOG_URL_MAX_LENGTH}
+          value={post?.thumbnailImage ?? ''}
+          placeholder="https://media.macandwen.com/…"
+          class={`${field} mt-0`}
+        />
+        <div class="mt-2 flex items-center gap-2">
+          <button type="button" id="upload-thumbnail" class={smallButton}>Upload</button>
+          <input id="upload-thumbnail-file" type="file" accept="image/*" hidden />
+          <span id="upload-thumbnail-status" class="text-xs text-stone-500"></span>
+        </div>
+      </div>
+    </div>
+    <p class={hint}>Optional — a different photo for the lists. Without one, the cover photo is used.</p>
+  </div>
+
+  <fieldset class="mt-6 rounded-lg border border-stone-200 p-4">
+    <legend class={`px-2 ${label}`}>Tags</legend>
+    <TagInput id="post-tags" tags={post?.tags} suggestions={suggestions} />
+    <p class={hint}>
+      Press Enter or type a comma after each. Tags are shared with places and
+      tips, so reuse one from the suggestions where it fits.
+    </p>
+  </fieldset>
+
+  <div class="mt-6 grid gap-6 sm:grid-cols-2">
+    <label class="block">
+      <span class={label}>Published on</span>
+      <input id="post-published-on" type="date" required value={post?.publishedOn ?? today} class={field} />
+      <p class={hint}>Shown on the post and used to order the blog.</p>
+    </label>
+
+    <label class="block">
+      <span class={label}>Date of the trip</span>
+      <input id="post-activity-date" type="date" value={post?.activityDate ?? ''} class={field} />
+      <p class={hint}>Optional — when it happened, if that was a while before writing it up.</p>
+    </label>
+  </div>
+
+  <div class="mt-6">
+    <label class="flex items-start gap-2 text-sm text-stone-700">
+      <input
+        id="post-published"
+        type="checkbox"
+        checked={post?.status === 'published'}
+        class="mt-0.5 rounded border-stone-300 text-emerald-600 focus:ring-emerald-500"
+      />
+      <span>Published — show it to everybody. Left unticked, it is a draft only admins can see.</span>
+    </label>
+  </div>
+
+  <div class="mt-8 flex items-center gap-3">
+    <button
+      type="submit"
+      id="save-post"
+      class="rounded-lg bg-emerald-600 px-5 py-2 font-medium text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+    >
+      {isEdit ? 'Save' : 'Add it'}
+    </button>
+
+    <a
+      href={isEdit ? `/blog/${post!.slug}` : '/blog'}
+      class="rounded-lg border border-stone-300 bg-white px-5 py-2 text-stone-700 transition-colors hover:bg-stone-100"
+    >
+      Cancel
+    </a>
+
+    {isEdit && (
+      <button
+        type="button"
+        id="delete-post"
+        class="ml-auto rounded-lg border border-red-200 px-4 py-2 text-sm text-red-600 transition-colors hover:bg-red-50 disabled:opacity-50"
+      >
+        Delete
+      </button>
+    )}
+  </div>
+</form>
+
+<script>
+  import { putPhoto, resizeForUpload } from '../lib/photo-upload';
+
+  const form = document.getElementById('post-form') as HTMLFormElement | null;
+
+  if (form) {
+    const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+    const postId = form.dataset.postId;
+    const postSlug = form.dataset.postSlug;
+    const errorBox = el<HTMLParagraphElement>('form-error');
+    const save = el<HTMLButtonElement>('save-post');
+    const remove = document.getElementById('delete-post') as HTMLButtonElement | null;
+    const body = el<HTMLTextAreaElement>('post-body');
+    const preview = el<HTMLDivElement>('post-preview');
+    const writeTab = el<HTMLButtonElement>('tab-write');
+    const previewTab = el<HTMLButtonElement>('tab-preview');
+    const image = el<HTMLInputElement>('post-image');
+    const imagePreview = el<HTMLImageElement>('post-image-preview');
+
+    const showError = (message: string) => {
+      errorBox.textContent = message;
+      errorBox.hidden = false;
+      errorBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+    const clearError = () => {
+      errorBox.hidden = true;
+    };
+
+    async function upload(file: File): Promise<string | null> {
+      try {
+        const { blob } = await resizeForUpload(file, () => {});
+        const result = await putPhoto(blob);
+        if (!result.ok) {
+          showError(result.error);
+          return null;
+        }
+        return result.url;
+      } catch {
+        showError('That photo could not be read. Try a JPEG or PNG.');
+        return null;
+      }
+    }
+
+    /* ------------------------------------------------------ write / preview */
+
+    // Rendered by the server, so the preview is the published page exactly.
+    async function showPreview() {
+      writeTab.setAttribute('aria-selected', 'false');
+      previewTab.setAttribute('aria-selected', 'true');
+      body.hidden = true;
+      preview.hidden = false;
+      preview.innerHTML = '<p class="text-stone-400">Rendering…</p>';
+
+      try {
+        const response = await fetch('/api/markdown-preview', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ markdown: body.value }),
+        });
+        const payload = (await response.json()) as { html?: string; error?: string };
+        preview.innerHTML = payload.html?.trim()
+          ? payload.html
+          : `<p class="text-stone-400">${payload.error ?? 'Nothing to preview yet.'}</p>`;
+      } catch {
+        preview.innerHTML = '<p class="text-red-600">Could not reach the server.</p>';
+      }
+    }
+
+    function showWrite() {
+      writeTab.setAttribute('aria-selected', 'true');
+      previewTab.setAttribute('aria-selected', 'false');
+      preview.hidden = true;
+      body.hidden = false;
+      body.focus();
+    }
+
+    writeTab.addEventListener('click', showWrite);
+    previewTab.addEventListener('click', showPreview);
+
+    /* -------------------------------------------------------------- photos */
+
+    const insertButton = el<HTMLButtonElement>('insert-photo');
+    const insertFile = el<HTMLInputElement>('insert-photo-file');
+    insertButton.addEventListener('click', () => insertFile.click());
+    insertFile.addEventListener('change', async () => {
+      const file = insertFile.files?.[0];
+      insertFile.value = '';
+      if (!file) return;
+
+      clearError();
+      insertButton.disabled = true;
+      insertButton.textContent = 'Uploading…';
+      const url = await upload(file);
+      insertButton.disabled = false;
+      insertButton.textContent = 'Insert photo';
+      if (!url) return;
+
+      if (body.hidden) showWrite();
+      const markdown = `![](${url})`;
+      const { selectionStart: start, selectionEnd: end, value } = body;
+      const before = value.slice(0, start);
+      const padBefore = before && !before.endsWith('\n\n') ? (before.endsWith('\n') ? '\n' : '\n\n') : '';
+      body.setRangeText(`${padBefore}${markdown}\n\n`, start, end, 'end');
+      body.focus();
+    });
+
+    // A URL box with a preview and an Upload button; the cover and the
+    // thumbnail each have one.
+    function imagePicker(input: HTMLInputElement, preview: HTMLImageElement, name: string) {
+      const button = el<HTMLButtonElement>(`upload-${name}`);
+      const file = el<HTMLInputElement>(`upload-${name}-file`);
+      const status = el<HTMLSpanElement>(`upload-${name}-status`);
+      const sync = () => {
+        const value = input.value.trim();
+        preview.hidden = !value;
+        if (value) preview.src = value;
+      };
+      input.addEventListener('change', sync);
+      button.addEventListener('click', () => file.click());
+      file.addEventListener('change', async () => {
+        const chosen = file.files?.[0];
+        file.value = '';
+        if (!chosen) return;
+
+        clearError();
+        button.disabled = true;
+        status.textContent = 'Uploading…';
+        const url = await upload(chosen);
+        button.disabled = false;
+        status.textContent = '';
+        if (!url) return;
+
+        input.value = url;
+        sync();
+      });
+    }
+
+    const thumbnail = el<HTMLInputElement>('post-thumbnail');
+    imagePicker(image, imagePreview, 'image');
+    imagePicker(thumbnail, el<HTMLImageElement>('post-thumbnail-preview'), 'thumbnail');
+
+    /* ---------------------------------------------------------------- save */
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      clearError();
+      save.disabled = true;
+
+      const payload = {
+        title: el<HTMLInputElement>('post-title').value,
+        summary: el<HTMLTextAreaElement>('post-summary').value,
+        body: body.value,
+        featuredImage: image.value,
+        thumbnailImage: thumbnail.value,
+        publishedOn: el<HTMLInputElement>('post-published-on').value,
+        activityDate: el<HTMLInputElement>('post-activity-date').value,
+        status: el<HTMLInputElement>('post-published').checked ? 'published' : 'draft',
+        // Including whatever is still in the box, so a tag typed but not
+        // committed with Enter is not silently lost.
+        tags: [
+          ...[...form.querySelectorAll<HTMLElement>('[data-tag-list] [data-tag]')].map(
+            (chip) => chip.dataset.tag!,
+          ),
+          ...el<HTMLInputElement>('post-tags').value.split(','),
+        ],
+      };
+
+      try {
+        const response = await fetch(form.action, {
+          method: postId ? 'PATCH' : 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const result = (await response.json().catch(() => null)) as
+          | { slug?: string; error?: string }
+          | null;
+
+        if (!response.ok) {
+          save.disabled = false;
+          showError(result?.error ?? 'Something went wrong. Please try again.');
+          return;
+        }
+
+        window.location.href = `/blog/${postSlug ?? result?.slug ?? ''}`;
+      } catch {
+        save.disabled = false;
+        showError('Could not reach the server. Please try again.');
+      }
+    });
+
+    remove?.addEventListener('click', async () => {
+      if (!postId) return;
+      if (!window.confirm('Delete this post? It cannot be undone.')) return;
+
+      clearError();
+      remove.disabled = true;
+
+      try {
+        const response = await fetch(`/api/blog/${postId}`, { method: 'DELETE' });
+        if (!response.ok) {
+          remove.disabled = false;
+          const result = (await response.json().catch(() => null)) as { error?: string } | null;
+          showError(result?.error ?? 'Could not delete this post.');
+          return;
+        }
+        window.location.href = '/blog';
+      } catch {
+        remove.disabled = false;
+        showError('Could not reach the server. Please try again.');
+      }
+    });
+  }
+</script>

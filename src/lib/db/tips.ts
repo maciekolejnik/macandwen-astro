@@ -4,6 +4,7 @@ import { tag, tip, tipTag } from './schema';
 import { isAdmin, type Viewer } from './places';
 import { slugify } from '../places-constants';
 import { normaliseTags, parseTags, type Tag } from '../tags';
+import { isoDate, optionalUrl, requiredText, URL_MAX_LENGTH } from './fields';
 
 /**
  * Tips, stored in D1 and written by admins in the site. See
@@ -21,7 +22,7 @@ export const TIP_STATUSES: readonly TipStatus[] = ['draft', 'published'];
 export const TIP_TITLE_MAX_LENGTH = 120;
 export const TIP_SUMMARY_MAX_LENGTH = 300;
 export const TIP_BODY_MAX_LENGTH = 100_000;
-export const TIP_URL_MAX_LENGTH = 2000;
+export const TIP_URL_MAX_LENGTH = URL_MAX_LENGTH;
 
 export type TipSummary = {
   id: string;
@@ -68,42 +69,6 @@ function requireAdmin(viewer: Viewer) {
 
 /* -------------------------------------------------------------- validation */
 
-function required(value: string, max: number, what: string): string {
-  const trimmed = value.trim();
-  if (!trimmed) invalid(`${what} is required`);
-  if (trimmed.length > max) invalid(`${what} must be ${max} characters or fewer`);
-  return trimmed;
-}
-
-/**
- * An absolute http(s) URL, or — for an image — a path on this site, which is
- * what an upload is in development, where the bucket has no domain.
- */
-function url(value: string | null | undefined, what: string, allowPath: boolean): string | null {
-  const trimmed = value?.trim() ?? '';
-  if (!trimmed) return null;
-  if (trimmed.length > TIP_URL_MAX_LENGTH) invalid(`${what} is too long`);
-  if (allowPath && trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
-
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return trimmed;
-  } catch {
-    // Falls through to the same message as a wrong protocol.
-  }
-  invalid(`${what} must be a web address starting with https://`);
-}
-
-function isoDate(value: string): string {
-  const trimmed = value.trim();
-  const date = new Date(`${trimmed}T00:00:00Z`);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed) || Number.isNaN(date.getTime()) ||
-      date.toISOString().slice(0, 10) !== trimmed) {
-    invalid('The reviewed date must be a date like 2026-12-06');
-  }
-  return trimmed;
-}
-
 export function normaliseTipInput(input: TipInput) {
   const status = input.status ?? 'draft';
   if (!TIP_STATUSES.includes(status)) invalid('A tip is a draft or published');
@@ -114,13 +79,13 @@ export function normaliseTipInput(input: TipInput) {
   }
 
   return {
-    title: required(input.title, TIP_TITLE_MAX_LENGTH, 'A title'),
-    summary: required(input.summary, TIP_SUMMARY_MAX_LENGTH, 'A summary'),
+    title: requiredText(input.title, TIP_TITLE_MAX_LENGTH, 'A title', invalid),
+    summary: requiredText(input.summary, TIP_SUMMARY_MAX_LENGTH, 'A summary', invalid),
     body,
-    link: url(input.link, 'The link', false),
-    featuredImage: url(input.featuredImage, 'The image', true),
+    link: optionalUrl(input.link, 'The link', false, invalid),
+    featuredImage: optionalUrl(input.featuredImage, 'The image', true, invalid),
     status,
-    reviewedOn: isoDate(input.reviewedOn),
+    reviewedOn: isoDate(input.reviewedOn, 'The reviewed date', invalid),
     tags: normaliseTags(input.tags, invalid),
   };
 }
