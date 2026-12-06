@@ -125,7 +125,7 @@ The title link is stretched over the card so the tag chips can be links too.
 
 The detail page's hero is conditional for the same reason: with an image the
 page opens on the blog's hero over a transparent header, and without one it
-opens on a plain heading and a back link.
+opens on a plain heading. Either way the back link sits above the title.
 
 ## Navigation
 
