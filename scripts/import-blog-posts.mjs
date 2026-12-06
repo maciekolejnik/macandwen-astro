@@ -49,6 +49,19 @@ function stravaIframes(body) {
   );
 }
 
+// Leftovers from when the blog was Hugo, which Astro printed as text.
+function hugoShortcodes(body, file) {
+  body = body
+    .replace(
+      /\{\{<\s*youtube\s+([\w-]+)\s*>\}\}/g,
+      (_, id) =>
+        `<iframe width="560" height="315" src="https://www.youtube.com/embed/${id}" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`,
+    )
+    .replace(/\{\{<\s*ref\s+"([\w-]+)\.md"\s*>\}\}/g, (_, slug) => `/blog/${slug}`);
+  if (body.includes('{{<')) throw new Error(`${file}: unconverted Hugo shortcode`);
+  return body;
+}
+
 const isoDate = (value, file) => {
   if (value === undefined) return null;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error(`${file}: date "${value}" is not YYYY-MM-DD`);
@@ -85,7 +98,7 @@ const rows = readdirSync(source)
       slug,
       data.title,
       data.summary?.trim() || null,
-      stravaIframes(body).trim() + '\n',
+      hugoShortcodes(stravaIframes(body), name).trim() + '\n',
       data.featured_image,
       data.small_image ?? null,
       'published',

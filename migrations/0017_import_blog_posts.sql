@@ -286,7 +286,7 @@ Our original plan included plenty of **scrambling** and a bit of **hiking**. For
 
 ### Day 1: Scrambling + Finding our wild camping spot in the dark
 
-Anyway, back to our trip: long story short, it didn''t go as planned. On the positive side, we gained some invaluable experience. **We also managed to do a very decent scramble on the first, sunny, day: for those interested, full report is here:** [Wistow Crags]({{<ref "wistow-crags-scramble.md">}}). Otherwise, here are some photos.
+Anyway, back to our trip: long story short, it didn''t go as planned. On the positive side, we gained some invaluable experience. **We also managed to do a very decent scramble on the first, sunny, day: for those interested, full report is here:** [Wistow Crags](/blog/wistow-crags-scramble). Otherwise, here are some photos.
 
 ![Mosdale](https://media.macandwen.com/images/posts/a-long-weekend-in-lake-district/4l7vuvU.webp)
 *Post-glacial features of Mosedale valley clearly visible*
@@ -798,7 +798,7 @@ Started late.
 
 It''s the first time we did that, so please be understanding. Anyway, for those who prefer watching to reading, here is a short clip outlining how to go about climbing Bernia.
 
-{{< youtube Le84WqnLRLE >}}
+<iframe width="560" height="315" src="https://www.youtube.com/embed/Le84WqnLRLE" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
 
 # Logistics
 

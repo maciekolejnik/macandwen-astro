@@ -62,6 +62,10 @@ CI's migrate job, like any migration.
 - `date` became `activity_date`, and `publishdate` became `published_on`. A post
   with only `date` uses it for both. A post with only `publishdate` has no
   activity date.
+- Two Hugo shortcodes, left over from an older version of the site that
+  Astro printed as text, were converted: `{{< youtube … >}}` to a YouTube
+  iframe and `{{<ref "….md">}}` to a `/blog/…` link. The script refuses any
+  other shortcode.
 - All imported posts are published, with no author and no tags.
 
 The Markdown files were deleted in the same change. The script stays as a record
