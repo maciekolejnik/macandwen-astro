@@ -7,8 +7,9 @@ small pile of opinions with enough shape to be browsable.
 
 Status: **Built, in D1.** Tips started as a Markdown content collection and moved
 into the database before the first real one was written, so that writing a tip
-needs a browser rather than a PR. The blog is to follow the same path. Everything
-under [Future deliverables](#future-deliverables) remains outstanding.
+needs a browser rather than a PR. The blog has since followed the same path
+([blog.md](./blog.md)). Everything under [Future deliverables](#future-deliverables)
+remains outstanding.
 
 **The guiding constraint is that we do not yet know what a tip looks like.** We
 have an idea of the first few and no idea of the tenth. So the design below is
@@ -175,8 +176,6 @@ allowed embeds while dropping scripts, handlers and unknown iframes.
 
 ## Future deliverables
 
-- **The blog moves to D1** the same way, in its own `blog_post` table, with an
-  import of the existing Markdown files.
 - **One tag page** at `/tags/[slug]` across places, tips and posts.
 - **Export**: an admin route that downloads every tip and post as Markdown with
   frontmatter.

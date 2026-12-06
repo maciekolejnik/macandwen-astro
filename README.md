@@ -7,15 +7,15 @@ climbing, cycling and trips.
 
 | | |
 | --- | --- |
-| [Astro](https://docs.astro.build) | Site framework. Blog posts are markdown in `src/content/blog/`, rendered as static pages. |
+| [Astro](https://docs.astro.build) | Site framework. Blog posts and tips are Markdown stored in D1, rendered on request. |
 | [Tailwind CSS](https://tailwindcss.com) | Styling, via the Vite plugin |
 | [Cloudflare Workers](https://developers.cloudflare.com/workers/) | Hosting, through `@astrojs/cloudflare` |
 | [Cloudflare D1](https://developers.cloudflare.com/d1/) + [Drizzle](https://orm.drizzle.team) | SQLite database and typed queries |
 | [better-auth](https://www.better-auth.com) | Sign-in with Google |
 | [Vitest](https://vitest.dev) | Tests, run inside the Workers runtime |
 
-Pages are prerendered at build time unless they need a signed-in user, which
-keeps the blog fast. Details in `docs/features/`.
+Pages are prerendered at build time unless they need a signed-in user or read
+the database, as the blog and tips do. Details in `docs/features/`.
 
 ## Running locally
 
@@ -38,8 +38,8 @@ npm run dev                      # http://localhost:4321
 
 Everything runs on your machine: the dev server uses the real Cloudflare runtime
 locally, and the database is a local SQLite file under `.wrangler/`. Nothing
-touches production. The blog itself works without any of the auth setup — you
-only need the Google credentials to sign in.
+touches production. The blog itself works without any of the auth setup once
+migrations are applied — you only need the Google credentials to sign in.
 
 ## Commands
 
@@ -62,8 +62,8 @@ and leave removals until after the code that used them is gone.
 
 ## Writing a post
 
-Add a markdown file to `src/content/blog/`. The filename becomes the URL, and
-the frontmatter fields are defined in `src/content.config.ts`.
+Sign in as an admin and use **Write a post** on `/blog`. Posts are Markdown
+stored in D1 — see `docs/features/blog.md`.
 
 ## Contributing
 

@@ -196,9 +196,10 @@ and `trip`, `trip_member`, `trip_packing_item` and `trip_event` are Trips, in
 [trips.md](./trips.md). Trips reference both: a timeline entry points at an
 `entry`, and a trip's packing is copied out of a `packing_list`.
 
-`tip` and `tip_tag` are Tips, in [tips.md](./tips.md). `tag` is shared: places
-link to it through `entry_tag` and tips through `tip_tag`, so one label is one
-tag across the site.
+`tip` and `tip_tag` are Tips, in [tips.md](./tips.md), and `blog_post` and
+`blog_post_tag` are the blog, in [blog.md](./blog.md). `tag` is shared: places
+link to it through `entry_tag`, tips through `tip_tag` and posts through
+`blog_post_tag`, so one label is one tag across the site.
 
 Query code for them belongs in a module per feature — `src/lib/db/packing-lists.ts`
 — rather than in pages or API routes, so access rules are written once and can

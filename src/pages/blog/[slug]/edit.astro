@@ -1,0 +1,35 @@
+---
+import Container from '../../../components/Container.astro';
+import Layout from '../../../layouts/Layout.astro';
+import NotFound from '../../../components/NotFound.astro';
+import BlogPostForm from '../../../components/BlogPostForm.astro';
+import { isAdmin } from '../../../lib/db/places';
+import { getBlogPostBySlug } from '../../../lib/db/blog';
+
+// Reads the session, so it cannot be prerendered.
+export const prerender = false;
+
+const user = Astro.locals.user;
+
+if (!user) {
+  return Astro.redirect(`/login?redirectTo=/blog/${Astro.params.slug}/edit`);
+}
+
+// Any admin edits any post. Anybody else is answered as if it were missing.
+const post = isAdmin(user) ? await getBlogPostBySlug(Astro.params.slug!, user) : null;
+if (!post) Astro.response.status = 404;
+---
+
+{post ? (
+<Layout title={`Edit ${post.title}`}>
+  <Container width="detail" class="py-12">
+    <a href={`/blog/${post.slug}`} class="text-sm text-stone-500 transition-colors hover:text-emerald-700">
+      &larr; Back to {post.title}
+    </a>
+    <h1 class="mt-4 text-3xl font-bold text-stone-900">Edit post</h1>
+    <BlogPostForm post={post} />
+  </Container>
+</Layout>
+) : (
+<NotFound backHref="/blog" backLabel="← All posts" />
+)}
