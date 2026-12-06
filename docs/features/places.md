@@ -763,12 +763,29 @@ block existed the field was writable only by hand through the API, and worse:
 because `PATCH` replaces the whole entry, every save from the editor sent a
 half with no `attributes` and quietly wiped whatever was there.
 
-The type dropdown starts on **"Choose one…"** for a new entry rather than on the
-first type. Preselecting meant an untouched form quietly claimed *Lake*, and a
+The type box starts **empty** for a new entry rather than on the first type. Preselecting meant an untouched form quietly claimed *Lake*, and a
 confidently wrong type is worse than a missing one — it colours a pin and feeds
 a filter. `Other` is what the impatient answer should be, and it is one option
 down the list. The server rejects a blank or unknown type as well; the client
 check only buys a better sentence.
+
+Both type fields are a type-to-filter combobox (`Combobox.astro`) rather than a
+`<select>`, because twenty-odd location types are too many to scan. The same
+component picks the link target on a place page and the packing list to pull
+into a trip — every list that grows with the data. Short fixed lists
+(difficulty, duration, extent, relation, role) stay native `<select>`s, because
+a combobox over three options is worse than a dropdown. It
+matches anywhere in the label, ignoring case and accents — start of the label
+first, then start of a word, then anywhere — and only ever settles on a real
+type: on leaving the box an exact name is taken, an emptied box clears the
+choice, and anything else reverts. The dropdown itself (`attachSuggestions` in
+`src/lib/combobox.ts`: filtering, the listbox, arrow/Enter/Escape,
+`aria-activedescendant`) is also shared with the tag editor and the trip
+timeline's place field, which differ only in what a pick means. The timeline
+keeps unmatched text as a plain title; tags are many and free-form, so Enter on typed text adds it
+as a new tag unless a suggestion has been arrowed to, and tags already added
+are not offered. Hand-built rather than a dependency — the repo has no UI
+libraries by choice.
 
 Coordinates are **one paste-friendly field**, `42.1256, 2.7469`, because that is
 what copying from a map gives you and splitting it into two boxes means
@@ -1000,31 +1017,11 @@ notification, and the project sends no mail today — so the first version is a
 pending count on an admin page, with the email hook as a single function called
 at the point of creation.
 
-**Type-to-filter on the long dropdowns.** Two selects outgrow a plain
-`<select>`: the link target, which gains an option for every entry ever added
-and so is the only one that degrades without bound, and the location type at
-twenty-four. The activity type comes along for consistency once the component
-exists. The five short ones — difficulty, duration, extent, family friendliness,
-relation — stay native, because a combobox over three options is worse than a
-dropdown, not better.
-
-Worth being precise about what is actually missing, because it is less than it
-looks. A focused native `<select>` already jumps as you type, and on a phone it
-opens the platform picker, which beats anything hand-built. What it cannot do is
-match anywhere but the **start** of the label — so it fails exactly when you do
-not know how a thing is filed: you think *canyon*, it is under **Gorge**; you
-think *col*, it is **Mountain pass**.
-
-That makes **synonyms the real feature** and filtering merely the delivery
-mechanism. A `search_terms` column on `entry_type` — space-separated, matched as
-substrings alongside the label — is what native can never do, and it is a
-one-column migration.
-
-Built as a small accessible combobox of our own (input, filtered listbox,
-arrow/enter/escape, `role="combobox"` with `aria-activedescendant`) rather than
-a dependency: it is about a hundred and fifty lines, and this repo has no UI
-libraries by choice. The matching itself is a pure function in `places-view.ts`,
-so it is unit-tested like the other display rules rather than only clickable.
+**Type synonyms.** Matching anywhere in the label still fails when you do not
+know how a thing is filed: you think *canyon*, it is under **Gorge**; you think
+*col*, it is **Mountain pass**. A `search_terms` column on `entry_type` —
+space-separated, matched alongside the label by `filterOptions` — fixes that,
+and it is a one-column migration.
 
 **External links.** A Wikiloc or AllTrails route, a refuge's booking page, a
 crag's page on 8a.nu — references rather than actions, so they render as a list

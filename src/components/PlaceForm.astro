@@ -3,6 +3,7 @@ import type { PlaceDetail } from '../lib/db/places';
 import { listTypes } from '../lib/db/places';
 import AttributeFields from './AttributeFields.astro';
 import PhotoRow from './PhotoRow.astro';
+import Combobox from './Combobox.astro';
 import PlacesMap from './PlacesMap.astro';
 import TagInput from './TagInput.astro';
 import {
@@ -41,6 +42,8 @@ const { place, canPublish = false, unlimitedPhotos = false } = Astro.props;
 const types = await listTypes();
 const locationTypes = types.filter((type) => type.kind === 'location');
 const activityTypes = types.filter((type) => type.kind === 'activity');
+const asOptions = (list: typeof types) =>
+  list.map((type) => ({ value: type.id, label: type.label }));
 
 const isEdit = Boolean(place);
 const seasons = maskToSeasons(place?.seasons ?? 0);
@@ -140,24 +143,17 @@ const hint = 'mt-1 text-xs text-stone-500';
 
     <label class="block">
       <span class={label}>Type</span>
-      <select id="location-type" class={field}>
-        <!--
-          No preselection when creating. Defaulting to the first type meant an
-          untouched form quietly claimed "Lake", and a confidently wrong answer
-          is worse than an absent one — it colours a pin and will feed a filter.
-        -->
-        <option value="" selected={!place?.location}>Choose one…</option>
-        {
-          locationTypes.map((type) => (
-            <option
-              value={type.id}
-              selected={place?.location?.type.id === type.id}
-            >
-              {type.label}
-            </option>
-          ))
-        }
-      </select>
+      <!--
+        No preselection when creating: a confidently wrong default type is
+        worse than an absent one — it colours a pin and will feed a filter.
+      -->
+      <Combobox
+        id="location-type"
+        class={field}
+        options={asOptions(locationTypes)}
+        selected={place?.location?.type.id}
+        empty="No matching type"
+      />
     </label>
 
     <AttributeFields
@@ -172,19 +168,13 @@ const hint = 'mt-1 text-xs text-stone-500';
 
     <label class="block">
       <span class={label}>Type</span>
-      <select id="activity-type" class={field}>
-        <option value="" selected={!place?.activity}>Choose one…</option>
-        {
-          activityTypes.map((type) => (
-            <option
-              value={type.id}
-              selected={place?.activity?.type.id === type.id}
-            >
-              {type.label}
-            </option>
-          ))
-        }
-      </select>
+      <Combobox
+        id="activity-type"
+        class={field}
+        options={asOptions(activityTypes)}
+        selected={place?.activity?.type.id}
+        empty="No matching type"
+      />
     </label>
 
     <div class="mt-4 grid gap-4 sm:grid-cols-2">
@@ -564,8 +554,8 @@ const hint = 'mt-1 text-xs text-stone-500';
     const locationSection = el<HTMLFieldSetElement>('location-section')!;
     const activitySection = el<HTMLFieldSetElement>('activity-section')!;
 
-    const locationType = el<HTMLSelectElement>('location-type')!;
-    const activityType = el<HTMLSelectElement>('activity-type')!;
+    const locationType = el<HTMLInputElement>('location-type')!;
+    const activityType = el<HTMLInputElement>('activity-type')!;
     const difficulty = el<HTMLSelectElement>('activity-difficulty')!;
     const duration = el<HTMLSelectElement>('activity-duration')!;
     const distance = el<HTMLInputElement>('activity-distance')!;
@@ -782,13 +772,13 @@ const hint = 'mt-1 text-xs text-stone-500';
 
       if (isLocation.checked && !locationType.value) {
         showError('Pick what kind of place it is — or Other, if none of them fit');
-        locationType.focus();
+        el<HTMLInputElement>('location-type-input')!.focus();
         return;
       }
 
       if (isActivity.checked && !activityType.value) {
         showError('Pick what kind of thing it is — or Other, if none of them fit');
-        activityType.focus();
+        el<HTMLInputElement>('activity-type-input')!.focus();
         return;
       }
 
