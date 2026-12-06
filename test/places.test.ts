@@ -21,8 +21,6 @@ import {
 import {
   ATTRIBUTE_VALUE_MAX_LENGTH,
   MAX_ATTRIBUTES,
-  MAX_TAGS,
-  TAG_MAX_LENGTH,
   bucketForMinutes,
   maskToSeasons,
   parseCoordinates,
@@ -31,6 +29,7 @@ import {
   seasonsToMask,
   slugify,
 } from '../src/lib/places-constants';
+import { MAX_TAGS, TAG_MAX_LENGTH } from '../src/lib/tags';
 import { signedInUser } from './helpers';
 
 const LAKE = 'loc_lake';

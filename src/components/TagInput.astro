@@ -1,7 +1,7 @@
 ---
 import { listTags } from '../lib/db/places';
 import type { PlaceTag } from '../lib/db/places';
-import { MAX_TAGS, TAG_MAX_LENGTH } from '../lib/places-constants';
+import { MAX_TAGS, TAG_MAX_LENGTH } from '../lib/tags';
 
 interface Props {
   tags?: PlaceTag[];
@@ -54,7 +54,7 @@ const removeButton =
 </div>
 
 <script>
-  import { tagSlug } from '../lib/places-constants';
+  import { tagSlug } from '../lib/tags';
 
   for (const root of document.querySelectorAll<HTMLElement>('[data-tag-input]')) {
     const list = root.querySelector<HTMLUListElement>('[data-tag-list]')!;

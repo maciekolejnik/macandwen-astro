@@ -26,8 +26,6 @@ import {
   EXTENTS,
   MAX_ATTRIBUTES,
   MAX_PHOTO_DIMENSION,
-  MAX_TAGS,
-  TAG_MAX_LENGTH,
   NAME_MAX_LENGTH,
   NOTE_MAX_LENGTH,
   URL_MAX_LENGTH,
@@ -40,8 +38,8 @@ import {
   isValidLatitude,
   isValidLongitude,
   slugify,
-  tagSlug,
 } from '../places-constants';
+import { MAX_TAGS, TAG_MAX_LENGTH, tagSlug } from '../tags';
 import type {
   Difficulty,
   DurationBucket,
