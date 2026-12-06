@@ -288,7 +288,9 @@ unique (kind, slug)
 ```
 
 Types are rows, not a TypeScript union, so adding "canyoning" does not need a
-deploy. `kind` here is strictly `'location' | 'activity'` — it scopes the
+deploy — or a migration: since the admin page at
+[`/places/types`](#managing-types) landed, **the live vocabulary is whatever is
+in the production database**, not anything in this repository. `kind` here is strictly `'location' | 'activity'` — it scopes the
 vocabulary, and is a different thing from the derived `entry.kind`. `is_active`
 retires a type without orphaning the entries using it; deleting a type in use is
 refused.
@@ -331,7 +333,17 @@ Near-duplicates within one family are fine — ⛺ for a wild camping spot besid
 🏕️ for a campsite — because they *are* the same family, and the label is always
 there to separate them.
 
-The seed ships in the migration:
+The **initial** seed shipped in migrations `0003`, `0005` and `0013`, so a fresh
+database starts with it. It is a historical snapshot, not the current list —
+types added, relabelled or retired through the admin page since then are not
+reflected here. Ask the database for the real list:
+
+```sh
+npx wrangler d1 execute macandwen --remote --command \
+  "SELECT kind, slug, label, is_active FROM entry_type ORDER BY kind, position"
+```
+
+The seed as it shipped:
 
 | Kind | Types |
 | --- | --- |
@@ -370,7 +382,10 @@ a type" idea was going to be for, without the notification machinery. It sorts
 last and is never preselected, so it stays an escape hatch rather than a
 default.
 
-**Types are managed at `/places/types`, by admins only.** The page lists every
+##### Managing types
+
+**Types are managed at `/places/types`, by admins only** — this, not a
+migration, is how the vocabulary changes now. The page lists every
 type, retired ones included, grouped by kind and in `position` order, with how
 many entries use each — linked from the account page, and a 404 for anybody
 else. It writes through `/api/place-types`, and the functions behind that
@@ -390,7 +405,12 @@ to would still be refused.
   leaning on the foreign key to fail.
 
 Seeded types still ship in migrations, so a fresh database has them; anything
-added later is just a row.
+added later is just a row. **Do not add, rename or retire types in new
+migrations.** A migration would race the admin page — re-inserting a type an
+admin deleted, or overwriting a label an admin changed — and the repository
+would claim an authority over the vocabulary it no longer has. A migration is
+still right for a change the page cannot make, such as bulk-retyping entries
+before a type is deleted.
 
 #### `entry_link`
 
