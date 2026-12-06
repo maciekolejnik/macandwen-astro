@@ -176,7 +176,6 @@ allowed embeds while dropping scripts, handlers and unknown iframes.
 
 ## Future deliverables
 
-- **One tag page** at `/tags/[slug]` across places, tips and posts.
 - **Export**: an admin route that downloads every tip and post as Markdown with
   frontmatter.
 - **A fixed category enum**, derived from whichever tags actually recur.

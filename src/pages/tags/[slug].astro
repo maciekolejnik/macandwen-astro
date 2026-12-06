@@ -1,0 +1,98 @@
+---
+import BlogPostCard from '../../components/BlogPostCard.astro';
+import Container from '../../components/Container.astro';
+import Layout from '../../layouts/Layout.astro';
+import PlaceCard from '../../components/PlaceCard.astro';
+import PlacesMap from '../../components/PlacesMap.astro';
+import TipCard from '../../components/TipCard.astro';
+import { listBlogPosts } from '../../lib/db/blog';
+import { listVisible } from '../../lib/db/places';
+import { listTips } from '../../lib/db/tips';
+import { isMappable } from '../../lib/places-map';
+
+// Reads the session (private places, drafts), so it cannot be prerendered.
+export const prerender = false;
+
+const user = Astro.locals.user;
+const slug = Astro.params.slug!;
+
+const [places, tips, posts] = await Promise.all([
+  listVisible(user, { tag: slug }),
+  listTips(user, { tag: slug }),
+  listBlogPosts(user, { tag: slug }),
+]);
+
+// The label comes from what the visitor can see rather than the `tag` table,
+// so a tag used only on hidden things answers exactly like one that does not
+// exist.
+const label = [...places, ...tips, ...posts]
+  .flatMap((item) => item.tags)
+  .find((tag) => tag.slug === slug)?.label;
+
+if (!label) {
+  Astro.response.status = 404;
+}
+
+const total = places.length + tips.length + posts.length;
+const anyMapped = places.some(isMappable);
+const sectionHeading = 'text-xl font-semibold text-stone-900';
+---
+
+<Layout
+  title={label ? `#${label}` : 'Tag not found'}
+  description={label ? `Places, tips and posts tagged ${label}.` : 'No such tag.'}
+>
+  <Container class="py-12">
+    {label ? (
+      <>
+        <h1 class="text-3xl font-bold text-stone-900">#{label}</h1>
+        <p class="mt-2 text-stone-600">
+          {total === 1 ? 'One thing' : `${total} things`} with this tag.
+        </p>
+
+        {places.length > 0 && (
+          <section class="mt-10" aria-labelledby="tag-places">
+            <h2 id="tag-places" class={sectionHeading}>
+              Places &amp; activities <span class="font-normal text-stone-400">{places.length}</span>
+            </h2>
+            {anyMapped && (
+              <div class="mt-4">
+                <PlacesMap places={places} height="h-[24rem]" />
+              </div>
+            )}
+            <div class="mt-6 gap-4 sm:columns-2">
+              {places.map((place) => <PlaceCard place={place} />)}
+            </div>
+          </section>
+        )}
+
+        {tips.length > 0 && (
+          <section class="mt-10" aria-labelledby="tag-tips">
+            <h2 id="tag-tips" class={sectionHeading}>
+              Tips <span class="font-normal text-stone-400">{tips.length}</span>
+            </h2>
+            <div class="mt-4 grid gap-4">
+              {tips.map((tip) => <TipCard tip={tip} />)}
+            </div>
+          </section>
+        )}
+
+        {posts.length > 0 && (
+          <section class="mt-10" aria-labelledby="tag-posts">
+            <h2 id="tag-posts" class={sectionHeading}>
+              Blog posts <span class="font-normal text-stone-400">{posts.length}</span>
+            </h2>
+            <div class="mt-4 grid gap-8 sm:grid-cols-2">
+              {posts.map((post) => <BlogPostCard post={post} />)}
+            </div>
+          </section>
+        )}
+      </>
+    ) : (
+      <>
+        <h1 class="text-3xl font-bold text-stone-900">No such tag</h1>
+        <p class="mt-2 text-stone-600">Nothing you can see has this tag.</p>
+      </>
+    )}
+  </Container>
+</Layout>

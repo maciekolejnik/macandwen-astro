@@ -66,7 +66,7 @@ const hero = found?.featuredImage ?? undefined;
       </p>
     )}
     <div class="flex flex-wrap items-center gap-2 pb-8 border-b border-stone-200">
-      <TagChips tags={tip.tags} hrefBase="/tips?tag=" />
+      <TagChips tags={tip.tags} />
       <span class="text-xs text-stone-400 ml-auto">
         Last reviewed {new Date(tip.reviewedOn).toLocaleDateString('en-GB', { year: 'numeric', month: 'long', day: 'numeric' })}
       </span>

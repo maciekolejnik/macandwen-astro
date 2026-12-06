@@ -9,7 +9,7 @@ interface Props {
   hrefBase?: string;
 }
 
-const { tags, size = 'md', class: className, hrefBase = '/places/tags/' } = Astro.props;
+const { tags, size = 'md', class: className, hrefBase = '/tags/' } = Astro.props;
 ---
 
 {tags.length > 0 && (

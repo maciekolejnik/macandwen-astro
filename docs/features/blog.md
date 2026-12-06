@@ -29,7 +29,8 @@ editor's parts are shared.
 
 ## Pages and API
 
-- `/blog` and `/blog/[slug]` are rendered on request. `/blog?tag=` filters by tag.
+- `/blog` and `/blog/[slug]` are rendered on request. `/blog?tag=` filters by tag; tag chips go to the shared
+  `/tags/[slug]` page (`docs/features/tags.md`).
 - `/blog/new` and `/blog/[slug]/edit` are the editor (`BlogPostForm.astro`), for
   admins. Anybody else gets a 404.
 - `POST /api/blog`, `PATCH` and `DELETE /api/blog/[id]`. 401 signed out, 403 for
