@@ -8,6 +8,7 @@ import {
   getById,
   getBySlug,
   listOwned,
+  listTags,
   listTypes,
   listVisible,
   normaliseInput,
@@ -28,6 +29,7 @@ import {
   seasonsToMask,
   slugify,
 } from '../src/lib/places-constants';
+import { MAX_TAGS, TAG_MAX_LENGTH } from '../src/lib/tags';
 import { signedInUser } from './helpers';
 
 const LAKE = 'loc_lake';
@@ -892,5 +894,70 @@ describe('places: shared vocabulary', () => {
     });
     expect(parseCoordinates('somewhere near the lake')).toBeNull();
     expect(parseCoordinates('91, 0')).toBeNull();
+  });
+});
+
+describe('places: tags', () => {
+  it('treats labels that differ only in case, accents or spacing as one tag', async () => {
+    const owner = await signedInUser();
+    const other = await signedInUser({ role: 'admin' });
+
+    const first = await create(owner, aPlace({ tags: ['Natural park', 'natural-PARK  '] }));
+    const second = await create(other, aPlace({ tags: ['  natural   park', 'Pyrénées'] }));
+
+    // Within one save the duplicates merge; across saves the label written
+    // first is the one everybody gets.
+    expect((await getById(first.id, owner))?.tags).toEqual([
+      { slug: 'natural-park', label: 'Natural park' },
+    ]);
+    expect((await getById(second.id, other))?.tags).toEqual([
+      { slug: 'natural-park', label: 'Natural park' },
+      { slug: 'pyrenees', label: 'Pyrénées' },
+    ]);
+    expect(await countRows('tag', 'slug', 'natural-park')).toBe(1);
+  });
+
+  it('replaces the tags on an update and drops them with the entry', async () => {
+    const owner = await signedInUser();
+    const { id } = await create(owner, aPlace({ tags: ['Shady', 'Dog friendly'] }));
+
+    await update(id, owner, aPlace({ tags: ['Shady'] }));
+    expect((await getById(id, owner))?.tags.map((tag) => tag.slug)).toEqual(['shady']);
+
+    await remove(id, owner);
+    expect(await countRows('entry_tag', 'entry_id', id)).toBe(0);
+  });
+
+  it('filters by tag, and never reveals a tag through somebody else\'s private entry', async () => {
+    const admin = await signedInUser({ role: 'admin' });
+    const stranger = await signedInUser();
+
+    const shared = await create(admin, aPlace({ visibility: 'public', tags: ['Cirque walk'] }));
+    await create(admin, aPlace({ visibility: 'public', tags: ['Unrelated'] }));
+    await create(stranger, aPlace({ tags: ['Secret spot', 'Cirque walk'] }));
+
+    const tagged = await listVisible(admin, { tag: 'cirque-walk' });
+    expect(tagged.map((place) => place.id)).toEqual([shared.id]);
+
+    const seenByAdmin = await listTags(admin);
+    expect(seenByAdmin.map((tag) => tag.slug)).not.toContain('secret-spot');
+    expect(seenByAdmin.find((tag) => tag.slug === 'cirque-walk')?.count).toBe(1);
+
+    const seenByStranger = await listTags(stranger);
+    expect(seenByStranger.find((tag) => tag.slug === 'cirque-walk')?.count).toBe(2);
+    expect(seenByStranger.map((tag) => tag.slug)).toContain('secret-spot');
+  });
+
+  it('ignores a tag with nothing readable in it, and refuses too many or too long', () => {
+    expect(normaliseInput(aPlace({ tags: ['', ' -- ', '!'] })).tags).toEqual([]);
+
+    expect(() =>
+      normaliseInput(aPlace({ tags: ['x'.repeat(TAG_MAX_LENGTH + 1)] })),
+    ).toThrow(PlacesValidationError);
+    expect(() =>
+      normaliseInput(
+        aPlace({ tags: Array.from({ length: MAX_TAGS + 1 }, (_, i) => `tag ${i}`) }),
+      ),
+    ).toThrow(PlacesValidationError);
   });
 });

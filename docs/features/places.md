@@ -97,6 +97,7 @@ the location vocabulary because it is stored in the location table.
 | `entry_link` | `(from_entry, relation, to_entry)` — the flexible graph |
 | `entry_photo` | Ordered image URLs with captions and measured sizes |
 | `entry_visit` | One row per visit, per user, per entry |
+| `tag` / `entry_tag` | A shared vocabulary of free-form labels, many per entry |
 
 #### `entry`
 
@@ -354,9 +355,8 @@ nearest type was `lake`, which was simply wrong.
 
 Note that *national park* is not in the list, and should not be: Ordesa is a
 valley **and** a national park, and a type has cardinality one. That is a
-[tag](#future-deliverables) — as is *natural park*, which is why Montserrat is a
-`mountain range` — and a good argument that the two axes both need to
-exist eventually.
+[tag](#tag-and-entry_tag) — as is *natural park*, which is why Montserrat is a
+`mountain range` with a "Natural park" tag.
 
 **`Other` is the fallback, on both sides.** Without one, somebody meeting an
 unlisted thing either picks a wrong type — which silently corrupts the pin
@@ -511,6 +511,49 @@ rules — and the same column is what a household later widens to a set.
 day, not a moment, and dates recalled from memory should not pretend to a time
 zone.
 
+#### `tag` and `entry_tag`
+
+```
+tag:        slug (pk), label, created_at
+entry_tag:  entry_id → entry.id (cascade), tag_slug → tag.slug (cascade)
+            primary key (entry_id, tag_slug), index (tag_slug)
+```
+
+A free-form label, any number per entry, from **one vocabulary shared by
+everybody** — "Natural park", "dog friendly", "good in the rain". A type and a
+tag are different tools:
+
+| | Type | Tag |
+| --- | --- | --- |
+| How many per entry | One per detail row | Any number |
+| Who defines the vocabulary | Admins, so it stays small | Anyone |
+| What it drives | The pin, the icon, which extras a thing has | Nothing structural |
+
+Tags were once considered as a *replacement* for `entry_type` and rejected:
+cardinality-one is the whole value of a type. A pin has one colour, and a
+tags-only model would need a "primary tag" to draw it — a type wearing a
+disguise. But the things types handle badly are exactly the unbounded,
+un-adminned ones above, so the two axes sit side by side.
+
+**The slug is the identity.** `tagSlug` lowercases, strips accents and collapses
+spacing and punctuation, so "Natural park", "natural-PARK" and "natural  park"
+are one tag. The label is kept as it was *first* written — the `tag` row is
+inserted only if new — so proper nouns stay readable ("Pyrénées", "GR11")
+rather than being forced to lowercase. The editor shows the same merge as you
+type: a label matching an existing tag becomes that tag's chip.
+
+Tags are written with the entry: `PATCH` replaces them along with everything
+else. Up to `MAX_TAGS` (15) per entry, each up to `TAG_MAX_LENGTH` (40)
+characters. A tag nothing uses any more is left in `tag` rather than garbage
+collected; it is invisible, since everything that lists tags reads them through
+`entry_tag`.
+
+**Tags are only seen through entries the viewer can see.** The suggestions in
+the editor, the filter dropdown and the tag page all go through `listTags` /
+`listVisible`, so a tag used only on somebody's private entries is never
+announced to anybody else, and a tag page with nothing visible is a 404 exactly
+like one that does not exist.
+
 ### Access rules
 
 They live in `src/lib/db/places.ts` and nowhere else, exactly as the packing
@@ -585,6 +628,14 @@ at if that page ever slows down.
 | `/places/[slug]` | One entry: details, photos, visits, and any links it has |
 | `/places/new` | The editor, empty — signed in only |
 | `/places/[slug]/edit` | The editor, loaded — owner only |
+| `/places/tags/[slug]` | Every visible entry with that tag, on a map and as cards |
+
+`/places` and `/places/list` take `?tag=` to narrow to one tag, set by a text
+box beside the view toggle. A text box rather than a dropdown, since a dropdown
+of every tag stops being readable long before the vocabulary stops growing: it
+suggests the visible tags as you type, and what is typed is matched the way
+tags are, so "natural PARK" finds "Natural park". It is a plain GET form, so the
+filter lives in the query string and the toggle carries it between views.
 
 All are `prerender = false`, since all read the session.
 
@@ -948,29 +999,6 @@ missing is a way for a user to ask for a type that does not exist. It needs a
 notification, and the project sends no mail today — so the first version is a
 pending count on an admin page, with the email hook as a single function called
 at the point of creation.
-
-**Tags.** A free-form, many-per-entry label — "dog friendly", "shady", "no phone
-signal", "good in the rain". These were considered as a *replacement* for
-`entry_type` and rejected, because a type and a tag are different tools:
-
-| | Type | Tag |
-| --- | --- | --- |
-| How many per entry | One per detail row | Any number |
-| Who defines the vocabulary | Admins, so it stays small | Anyone |
-| What it drives | The pin, the icon, which extras a thing has | Nothing structural |
-
-Cardinality-one is the whole value. A pin has one colour, and a tags-only model
-would need a "primary tag" to draw it — which is a type wearing a disguise, with
-the ambiguity of the other four left over. `attributes` sits beside `type_id`
-for the same reason: a refuge has beds and half board, a car park has spaces and
-a barrier height, and a per-type form is only possible because there is exactly
-one type to key it on. Opening the vocabulary up would get "hike", "hiking" and
-"walk" within a month.
-
-But the things types handle *badly* are exactly the unbounded, personal,
-un-adminned ones in that list, so the two axes are orthogonal and should both
-exist eventually. A tag needs `tag` and `entry_tag` and touches nothing that is
-here — no column changes, no rewrite — which is the reason it can wait.
 
 **Type-to-filter on the long dropdowns.** Two selects outgrow a plain
 `<select>`: the link target, which gains an option for every entry ever added

@@ -514,6 +514,37 @@ export const entryVisit = sqliteTable(
   ],
 );
 
+/**
+ * Free-form labels, many per entry, from one vocabulary shared by everybody —
+ * see docs/features/places.md. The slug is the identity: "Natural park",
+ * "natural park" and "Natural-Park" are one tag, and the label is however it
+ * was first written.
+ */
+export const tag = sqliteTable("tag", {
+  slug: text("slug").primaryKey(),
+  label: text("label").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+    .notNull(),
+});
+
+export const entryTag = sqliteTable(
+  "entry_tag",
+  {
+    entryId: text("entry_id")
+      .notNull()
+      .references(() => entry.id, { onDelete: "cascade" }),
+    tagSlug: text("tag_slug")
+      .notNull()
+      .references(() => tag.slug, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.entryId, table.tagSlug] }),
+    // The tag page and the filter read from this end.
+    index("entry_tag_tagSlug_idx").on(table.tagSlug),
+  ],
+);
+
 export const entryRelations = relations(entry, ({ one, many }) => ({
   owner: one(user, {
     fields: [entry.userId],

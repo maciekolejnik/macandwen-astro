@@ -1,0 +1,119 @@
+---
+import { listTags } from '../lib/db/places';
+import type { PlaceTag } from '../lib/db/places';
+import { MAX_TAGS, TAG_MAX_LENGTH } from '../lib/tags';
+
+interface Props {
+  tags?: PlaceTag[];
+}
+
+const { tags = [] } = Astro.props;
+
+// Suggestions come from what the visitor can already see, so a tag used only
+// on somebody else's private entries is never offered.
+const suggestions = await listTags(Astro.locals.user);
+
+const chip =
+  'inline-flex items-center gap-1 rounded-full border border-stone-300 bg-stone-50 py-0.5 pl-2.5 pr-1 text-sm text-stone-700';
+const removeButton =
+  'rounded-full px-1 text-stone-400 transition-colors hover:bg-stone-200 hover:text-stone-700';
+---
+
+<div data-tag-input data-max={MAX_TAGS}>
+  <ul data-tag-list class="flex flex-wrap gap-1.5">
+    {tags.map((tag) => (
+      <li class={chip} data-tag={tag.label}>
+        <span>#{tag.label}</span>
+        <button type="button" class={removeButton} data-tag-remove aria-label={`Remove ${tag.label}`}>
+          ×
+        </button>
+      </li>
+    ))}
+  </ul>
+
+  <template data-tag-template>
+    <li class={chip} data-tag="">
+      <span></span>
+      <button type="button" class={removeButton} data-tag-remove aria-label="Remove">×</button>
+    </li>
+  </template>
+
+  <input
+    id="place-tags"
+    type="text"
+    list="place-tag-suggestions"
+    maxlength={TAG_MAX_LENGTH}
+    autocomplete="off"
+    placeholder="Natural park, dog friendly…"
+    class="mt-2 w-full rounded-lg border border-stone-300 bg-white px-4 py-2 text-stone-900 outline-none transition-colors focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+  />
+
+  <datalist id="place-tag-suggestions">
+    {suggestions.map((tag) => <option value={tag.label} />)}
+  </datalist>
+</div>
+
+<script>
+  import { tagSlug } from '../lib/tags';
+
+  for (const root of document.querySelectorAll<HTMLElement>('[data-tag-input]')) {
+    const list = root.querySelector<HTMLUListElement>('[data-tag-list]')!;
+    const template = root.querySelector<HTMLTemplateElement>('[data-tag-template]')!;
+    const input = root.querySelector<HTMLInputElement>('input')!;
+    const max = Number(root.dataset.max);
+    // Typing "natural park" when "Natural park" exists adds the existing one,
+    // so the chip shows what will actually be saved.
+    const known = new Map(
+      [...root.querySelectorAll<HTMLOptionElement>('datalist option')].map(
+        (option) => [tagSlug(option.value), option.value],
+      ),
+    );
+
+    const chips = () => [...list.querySelectorAll<HTMLElement>('[data-tag]')];
+
+    function add(raw: string) {
+      const label = raw.trim().replace(/\s+/g, ' ');
+      const slug = tagSlug(label);
+      if (!slug) return;
+      if (chips().some((chip) => tagSlug(chip.dataset.tag!) === slug)) return;
+      if (chips().length >= max) return;
+
+      const chip = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+      const shown = known.get(slug) ?? label;
+      chip.dataset.tag = shown;
+      chip.querySelector('span')!.textContent = `#${shown}`;
+      chip.querySelector('button')!.setAttribute('aria-label', `Remove ${shown}`);
+      list.appendChild(chip);
+    }
+
+    function commit() {
+      for (const part of input.value.split(',')) add(part);
+      input.value = '';
+    }
+
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ',') {
+        event.preventDefault();
+        commit();
+      } else if (event.key === 'Backspace' && !input.value) {
+        chips().at(-1)?.remove();
+      }
+    });
+
+    // Picking a suggestion from the datalist fires `input` with the whole
+    // label, and no keydown to commit it on.
+    input.addEventListener('input', (event) => {
+      if (!(event instanceof InputEvent) || event.inputType === 'insertReplacementText') {
+        if (known.has(tagSlug(input.value))) commit();
+      }
+    });
+
+    input.addEventListener('blur', commit);
+
+    list.addEventListener('click', (event) => {
+      const button = (event.target as Element).closest('[data-tag-remove]');
+      button?.closest('[data-tag]')?.remove();
+    });
+  }
+
+</script>

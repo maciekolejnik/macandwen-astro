@@ -2,6 +2,7 @@
 import type { PlaceSummary } from '../lib/db/places';
 import { factsFor, typeBadges } from '../lib/places-view';
 import Rating from './Rating.astro';
+import TagChips from './TagChips.astro';
 
 interface Props {
   place: PlaceSummary;
@@ -74,6 +75,8 @@ const facts = factsFor(place).slice(0, 3);
         </span>
       ))}
     </p>
+
+    <TagChips tags={place.tags} size="sm" class="mt-2" />
 
     {place.description && (
       <p class="mt-3 line-clamp-2 text-sm text-stone-600">{place.description}</p>

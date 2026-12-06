@@ -9,7 +9,9 @@ import {
   entryPhoto,
   entryType,
   entryVisit,
+  entryTag,
   locationDetail,
+  tag,
   user,
 } from './schema';
 import {
@@ -37,6 +39,7 @@ import {
   isValidLongitude,
   slugify,
 } from '../places-constants';
+import { MAX_TAGS, TAG_MAX_LENGTH, tagSlug } from '../tags';
 import type {
   Difficulty,
   DurationBucket,
@@ -60,6 +63,11 @@ export type PlaceTypeRef = {
   label: string;
   icon: string | null;
   colour: string | null;
+};
+
+export type PlaceTag = {
+  slug: string;
+  label: string;
 };
 
 export type PlaceSummary = {
@@ -98,6 +106,8 @@ export type PlaceSummary = {
    * the image loads. Null when unmeasured — see `entry_photo`. */
   photoWidth: number | null;
   photoHeight: number | null;
+  /** Alphabetical by label. */
+  tags: PlaceTag[];
   location: {
     type: PlaceTypeRef;
     attributes: Record<string, string>;
@@ -162,6 +172,8 @@ export type PlaceInput = {
   access?: string | null;
   mapsUrl?: string | null;
   rating?: number | null;
+  /** Labels as typed. Matched to existing tags ignoring case and spacing. */
+  tags?: string[];
   location?: {
     typeId: string;
     attributes?: Record<string, string> | null;
@@ -249,6 +261,25 @@ const firstPhotoHeight = sql<number | null>`(
   order by ${entryPhoto.position} asc limit 1
 )`;
 
+/**
+ * Every tag on the entry as one JSON array, so a listing gets them without a
+ * second query per card. A subquery rather than a join for the same reason as
+ * the photo: one row per entry, however many tags it has.
+ */
+const tagsJson = sql<string>`(
+  select json_group_array(json_object('slug', ${tag.slug}, 'label', ${tag.label}))
+  from ${entryTag} join ${tag} on ${tag.slug} = ${entryTag.tagSlug}
+  where ${entryTag.entryId} = ${entry.id}
+)`;
+
+function parseTags(raw: string | null): PlaceTag[] {
+  const tags = JSON.parse(raw ?? '[]') as PlaceTag[];
+
+  return tags.sort((a, b) =>
+    a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }),
+  );
+}
+
 function summarySelection() {
   return {
     id: entry.id,
@@ -275,6 +306,7 @@ function summarySelection() {
     photoUrl: firstPhotoUrl,
     photoWidth: firstPhotoWidth,
     photoHeight: firstPhotoHeight,
+    tags: tagsJson,
     locationTypeId: locationType.id,
     locationTypeSlug: locationType.slug,
     locationTypeLabel: locationType.label,
@@ -338,6 +370,7 @@ function toSummary(row: SummaryRow, viewer: Viewer): PlaceSummary {
     photoUrl: row.photoUrl ?? null,
     photoWidth: row.photoWidth ?? null,
     photoHeight: row.photoHeight ?? null,
+    tags: parseTags(row.tags),
     location: row.locationTypeId
       ? {
           type: {
@@ -391,10 +424,27 @@ function visibleTo(viewer: Viewer) {
     : eq(entry.visibility, 'public');
 }
 
-/** Everything the viewer may see: public entries, plus their own private ones. */
-export async function listVisible(viewer: Viewer): Promise<PlaceSummary[]> {
+function taggedWith(slug: string) {
+  return sql`exists (
+    select 1 from ${entryTag}
+    where ${entryTag.entryId} = ${entry.id} and ${entryTag.tagSlug} = ${slug}
+  )`;
+}
+
+/**
+ * Everything the viewer may see: public entries, plus their own private ones.
+ * `tag` narrows it to entries carrying that tag, by slug.
+ */
+export async function listVisible(
+  viewer: Viewer,
+  { tag: tagFilter }: { tag?: string | null } = {},
+): Promise<PlaceSummary[]> {
   const rows = await summaryQuery()
-    .where(visibleTo(viewer))
+    .where(
+      tagFilter
+        ? and(visibleTo(viewer), taggedWith(tagFilter))
+        : visibleTo(viewer),
+    )
     .orderBy(desc(entry.createdAt));
 
   return rows.map((row) => toSummary(row, viewer));
@@ -757,6 +807,53 @@ export async function listTypes(kind?: 'location' | 'activity') {
   return rows;
 }
 
+/* -------------------------------------------------------------------- tags */
+
+export type TagCount = PlaceTag & { count: number };
+
+/**
+ * The tags on entries the viewer can see, with how many of those entries carry
+ * each. Scoped by visibility rather than read straight from `tag`, so that a
+ * tag used only on somebody's private entries is not announced to everybody
+ * else — and so that a tag nothing uses any more simply stops appearing.
+ */
+export async function listTags(viewer: Viewer): Promise<TagCount[]> {
+  const rows = await getDb()
+    .select({ slug: tag.slug, label: tag.label, count: sql<number>`count(*)` })
+    .from(entryTag)
+    .innerJoin(tag, eq(tag.slug, entryTag.tagSlug))
+    .innerJoin(entry, eq(entry.id, entryTag.entryId))
+    .where(visibleTo(viewer))
+    .groupBy(tag.slug, tag.label)
+    .orderBy(sql`${tag.label} collate nocase`);
+
+  return rows;
+}
+
+/**
+ * Trims, collapses inner whitespace and merges labels that differ only in
+ * case, accents or punctuation — the first spelling wins within one save, and
+ * an existing tag's label wins over both, since that row is only inserted if
+ * it is new.
+ */
+function normaliseTags(labels: string[] | undefined): PlaceTag[] {
+  const seen = new Map<string, PlaceTag>();
+
+  for (const raw of labels ?? []) {
+    const label = raw.trim().replace(/\s+/g, ' ');
+    const slug = tagSlug(label);
+    if (!slug) continue;
+    if (label.length > TAG_MAX_LENGTH) {
+      invalid(`A tag must be ${TAG_MAX_LENGTH} characters or fewer`);
+    }
+    if (!seen.has(slug)) seen.set(slug, { slug, label });
+  }
+
+  if (seen.size > MAX_TAGS) invalid(`At most ${MAX_TAGS} tags`);
+
+  return [...seen.values()];
+}
+
 /* -------------------------------------------------------------- validation */
 
 function trimmedOrNull(
@@ -808,6 +905,7 @@ type NormalisedInput = {
     width: number | null;
     height: number | null;
   }[];
+  tags: PlaceTag[];
 };
 
 /**
@@ -1024,6 +1122,7 @@ export function normaliseInput(
       : null,
     activity,
     photos,
+    tags: normaliseTags(input.tags),
   };
 }
 
@@ -1120,6 +1219,18 @@ function detailRows(id: string, normalised: NormalisedInput) {
   for (let from = 0; from < photoRows.length; from += PHOTOS_PER_INSERT) {
     statements.push(
       db.insert(entryPhoto).values(photoRows.slice(from, from + PHOTOS_PER_INSERT)),
+    );
+  }
+
+  // `MAX_TAGS` keeps both of these well inside the parameter cap. A tag that
+  // already exists keeps its label, which is what makes "natural park" land
+  // on the "Natural park" somebody else wrote first.
+  if (normalised.tags.length) {
+    statements.push(
+      db.insert(tag).values(normalised.tags).onConflictDoNothing(),
+      db.insert(entryTag).values(
+        normalised.tags.map(({ slug }) => ({ entryId: id, tagSlug: slug })),
+      ),
     );
   }
 
@@ -1224,6 +1335,7 @@ export async function update(
     db.delete(locationDetail).where(eq(locationDetail.entryId, id)),
     db.delete(activityDetail).where(eq(activityDetail.entryId, id)),
     db.delete(entryPhoto).where(eq(entryPhoto.entryId, id)),
+    db.delete(entryTag).where(eq(entryTag.entryId, id)),
     ...detailRows(id, normalised),
   ];
 

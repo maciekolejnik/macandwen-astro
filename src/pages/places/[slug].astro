@@ -4,6 +4,7 @@ import PlaceHeroOverlay from '../../components/PlaceHeroOverlay.astro';
 import Layout from '../../layouts/Layout.astro';
 import { getBySlug, listVisible } from '../../lib/db/places';
 import Rating from '../../components/Rating.astro';
+import TagChips from '../../components/TagChips.astro';
 import VisitEditor from '../../components/VisitEditor.astro';
 import LinkEditor from '../../components/LinkEditor.astro';
 import PlacesMap from '../../components/PlacesMap.astro';
@@ -227,6 +228,8 @@ const linkCandidates = canLink ? await listVisible(user) : [];
           <span class="text-xs text-stone-500">by {place.ownerName}</span>
         )}
       </p>
+
+      <TagChips tags={place.tags} class="mt-3" />
 
       <!--
         Only reached when the photo's dimensions are unknown, so its shape

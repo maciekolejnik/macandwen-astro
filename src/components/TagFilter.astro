@@ -1,0 +1,69 @@
+---
+import { listTags } from '../lib/db/places';
+
+/**
+ * Narrows the map or the list to one tag. A text box with the visible tags as
+ * suggestions rather than a dropdown, which stops being scannable long before
+ * the vocabulary stops growing. Still a plain GET form, so the filter is the
+ * query string: it survives a reload, can be shared, and is carried across by
+ * the view toggle with no extra work.
+ *
+ * What is typed is matched like a tag is — "natural PARK" finds "Natural
+ * park" — because the page turns it into a slug before filtering.
+ */
+interface Props {
+  /** The slug from the query string, or null for no filter. */
+  selected: string | null;
+}
+
+const { selected } = Astro.props;
+const tags = await listTags(Astro.locals.user);
+
+const current = tags.find((tag) => tag.slug === selected)?.label ?? selected ?? '';
+const clearHref = Astro.url.pathname;
+---
+
+{tags.length > 0 && (
+  <form method="get" class="flex items-center gap-2" data-tag-filter role="search">
+    <label for="tag-filter" class="text-sm text-stone-600">Tag</label>
+    <input
+      id="tag-filter"
+      name="tag"
+      type="search"
+      list="tag-filter-suggestions"
+      value={current}
+      autocomplete="off"
+      placeholder="Any"
+      class="w-48 rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm text-stone-700 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+    />
+    <datalist id="tag-filter-suggestions">
+      {tags.map((tag) => <option value={tag.label}>{tag.count}</option>)}
+    </datalist>
+    {selected && (
+      <a href={clearHref} class="text-sm text-stone-500 hover:text-emerald-700">
+        Clear
+      </a>
+    )}
+  </form>
+)}
+
+<script>
+  for (const form of document.querySelectorAll<HTMLFormElement>('[data-tag-filter]')) {
+    const input = form.querySelector('input')!;
+    const known = new Set(
+      [...form.querySelectorAll('option')].map((option) => option.value),
+    );
+
+    // Picking a suggestion filters at once; typing waits for Enter.
+    input.addEventListener('input', (event) => {
+      const picked =
+        !(event instanceof InputEvent) || event.inputType === 'insertReplacementText';
+      if (picked && known.has(input.value)) form.requestSubmit();
+    });
+
+    // An empty box drops the parameter rather than leaving `?tag=`.
+    form.addEventListener('submit', () => {
+      if (!input.value.trim()) input.disabled = true;
+    });
+  }
+</script>
