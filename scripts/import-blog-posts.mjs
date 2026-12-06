@@ -30,6 +30,13 @@ function frontmatter(text, file) {
 // <script>. Its embed.js swaps the placeholder for this iframe, so the post
 // gets the same thing without running Strava's code on the page.
 function stravaIframes(body) {
+  // The older iframe, www.strava.com/activities/<id>/embed/<hash>, is retired:
+  // Strava answers 403 and forbids framing. Same activity, current embed.
+  body = body.replace(
+    /<iframe[^>]*src=["']https:\/\/www\.strava\.com\/activities\/(\d+)\/embed\/[0-9a-f]+["'][^>]*><\/iframe>/g,
+    (_, id) =>
+      `<iframe src="https://strava-embeds.com/activity/${id}?style=standard" width="100%" height="650" frameborder="0" title="Strava activity"></iframe>`,
+  );
   return body.replace(
     /<div class="strava-embed-placeholder"([^>]*)><\/div>\s*<script src="https:\/\/strava-embeds\.com\/embed\.js"><\/script>/g,
     (_, attributes) => {

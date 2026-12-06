@@ -49,6 +49,9 @@ iframes survive only from the hosts in `EMBED_HOSTS` (YouTube and Strava). There
 are no `<script>`s, so Strava's script embed — a placeholder `div` plus
 `embed.js` — cannot work. The import rewrote those as the iframe `embed.js`
 would have produced: `https://strava-embeds.com/activity/<id>?style=…&token=…`.
+The older iframe, `www.strava.com/activities/<id>/embed/<hash>`, is retired
+(Strava answers 403 and forbids framing), so the import pointed those at the
+same address too.
 
 ## The import
 

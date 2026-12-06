@@ -345,7 +345,7 @@ The weather has not improved much by half-way point of the trip and temptation w
 With its pyramid-like shape, Great Gable is one of the more iconic mountain tops of the region. It is also the closest peak to Styhead Tarn, so we felt we had to climb it sooner or later during the trip. 
 
 <div class="strava-container">
-<iframe height=''405'' width=''590'' frameborder=''0'' allowtransparency=''true'' scrolling=''yes'' src=''https://www.strava.com/activities/3532308787/embed/2f408943059c614f30499b5d966edae9f994e0ec''></iframe>
+<iframe src="https://strava-embeds.com/activity/3532308787?style=standard" width="100%" height="650" frameborder="0" title="Strava activity"></iframe>
 </div>
 
 Initial ascent was actually quite pleasurable, despite the conditions; helped by fine views, big boulders on both sides of the path (scrambling practice) and lack of other human beings within 2 mile radius.
@@ -373,7 +373,7 @@ With Great Gable ticked off the list, it was time to take care of England''s hig
 Overall, it was a short but intense hike and we enjoyed it very much. But then, our perception might have been a little skewed due to our prior struggles. We were so relieved that the wind settled down that we were probably seeing the world through rose-tinted glasses. We are likely going to write a separate post about climbing Scafell Pike so look out for that (we pretty much walked all various paths leading to the peak). For those interested in the route, below is a preview.
 
 <div class="strava-container">
-<iframe height=''405'' width=''590'' frameborder=''0'' allowtransparency=''true'' scrolling=''yes'' src=''https://www.strava.com/activities/3532309006/embed/f6a4d7a76792d6c4c3b66ce4827a0a15aaeb3455''></iframe>
+<iframe src="https://strava-embeds.com/activity/3532309006?style=standard" width="100%" height="650" frameborder="0" title="Strava activity"></iframe>
 </div>
 
 Note that near the top, we diverged a little to make the route a little more exciting. If you were to follow our path but didn''t feel like scrambling, you should keep to the left and proceed along the obvious way. It still involves some rocks and steep terrain, but nothing that a ten year old kid couldn''t climb.
@@ -792,7 +792,7 @@ VALUES ('52d3e29d-c923-4e3c-8ec2-13c6a400473e', 'bernia-ridge', 'Traversing the 
 Started late.
 
 <div class="strava-container">
-<iframe height=''405'' width=''590'' frameborder=''0'' allowtransparency=''true'' scrolling=''yes'' src=''https://www.strava.com/activities/4057932986/embed/661bcc0cfd66ecedc6f2182cfa5202f0b84aea7b''></iframe>
+<iframe src="https://strava-embeds.com/activity/4057932986?style=standard" width="100%" height="650" frameborder="0" title="Strava activity"></iframe>
 </div>
 
 ### Video
@@ -1981,7 +1981,7 @@ VALUES ('8f68831a-1880-4bbd-8857-49baf2c72bb4', 'wistow-crags-scramble', 'Wistow
 **Strava**:  
 
 <div class="strava-container">
-<iframe height=''405'' width=''590'' frameborder=''0'' allowtransparency=''true'' scrolling=''yes'' src="https://www.strava.com/activities/3532309487/embed/baee1e3b23907f44bf20331ebb66ff5058d1a518"></iframe> 
+<iframe src="https://strava-embeds.com/activity/3532309487?style=standard" width="100%" height="650" frameborder="0" title="Strava activity"></iframe> 
 </div>
 
 ## Approach
