@@ -1,0 +1,419 @@
+---
+import TagInput from './TagInput.astro';
+import { listTags } from '../lib/db/places';
+import {
+  listTipTags,
+  TIP_BODY_MAX_LENGTH,
+  TIP_SUMMARY_MAX_LENGTH,
+  TIP_TITLE_MAX_LENGTH,
+  TIP_URL_MAX_LENGTH,
+  type Tip,
+} from '../lib/db/tips';
+import type { Tag } from '../lib/tags';
+
+interface Props {
+  tip?: Tip;
+}
+
+const { tip } = Astro.props;
+const isEdit = Boolean(tip);
+const user = Astro.locals.user;
+
+// Tags are one vocabulary, so a tip is offered what tips and places already
+// use — and it lands on the same tag either way.
+const bySlug = new Map<string, Tag>();
+for (const tag of [...(await listTipTags(user)), ...(await listTags(user))]) {
+  if (!bySlug.has(tag.slug)) bySlug.set(tag.slug, { slug: tag.slug, label: tag.label });
+}
+const suggestions = [...bySlug.values()].sort((a, b) =>
+  a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }),
+);
+
+const today = new Date().toISOString().slice(0, 10);
+
+const field =
+  'mt-2 w-full rounded-lg border border-stone-300 bg-white px-4 py-2 text-stone-900 outline-none transition-colors focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500';
+const label = 'text-sm font-medium text-stone-700';
+const hint = 'mt-1 text-xs text-stone-500';
+const smallButton =
+  'rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm text-stone-700 transition-colors hover:bg-stone-100 disabled:opacity-50';
+const tab =
+  'rounded-t-lg border border-b-0 px-4 py-1.5 text-sm transition-colors aria-selected:border-stone-300 aria-selected:bg-white aria-selected:text-stone-900 border-transparent text-stone-500 hover:text-stone-800';
+---
+
+<form
+  id="tip-form"
+  data-tip-id={tip?.id}
+  data-tip-slug={tip?.slug}
+  action={isEdit ? `/api/tips/${tip!.id}` : '/api/tips'}
+  class="mt-8"
+  novalidate
+>
+  <p
+    id="form-error"
+    role="alert"
+    hidden
+    class="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+  >
+  </p>
+
+  <label class="block">
+    <span class={label}>Title</span>
+    <input
+      id="tip-title"
+      type="text"
+      required
+      maxlength={TIP_TITLE_MAX_LENGTH}
+      value={tip?.title ?? ''}
+      placeholder="Organic Maps"
+      class={field}
+    />
+    {isEdit && <p class={hint}>The address stays /tips/{tip!.slug} whatever the title becomes.</p>}
+  </label>
+
+  <label class="mt-6 block">
+    <span class={label}>Summary</span>
+    <textarea
+      id="tip-summary"
+      rows="2"
+      required
+      maxlength={TIP_SUMMARY_MAX_LENGTH}
+      placeholder="Offline maps that actually show the paths."
+      class={field}>{tip?.summary ?? ''}</textarea>
+    <p class={hint}>One or two sentences, shown on the list of tips.</p>
+  </label>
+
+  <div class="mt-6">
+    <div class="flex items-end justify-between gap-2">
+      <div role="tablist" class="flex gap-1 border-b border-stone-300 -mb-px">
+        <button type="button" role="tab" id="tab-write" aria-selected="true" aria-controls="tip-body" class={tab}>
+          Write
+        </button>
+        <button type="button" role="tab" id="tab-preview" aria-selected="false" aria-controls="tip-preview" class={tab}>
+          Preview
+        </button>
+      </div>
+      <button type="button" id="insert-photo" class={`${smallButton} mb-1`}>Insert photo</button>
+      <input id="insert-photo-file" type="file" accept="image/*" hidden />
+    </div>
+    <textarea
+      id="tip-body"
+      rows="16"
+      maxlength={TIP_BODY_MAX_LENGTH}
+      aria-label="Text, in Markdown"
+      placeholder="Why we use it, what it is good at, and what to watch out for."
+      class="w-full rounded-b-lg rounded-tr-lg border border-stone-300 bg-white px-4 py-3 font-mono text-sm text-stone-900 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">{tip?.body ?? ''}</textarea>
+    <div
+      id="tip-preview"
+      hidden
+      class="min-h-[20rem] rounded-b-lg rounded-tr-lg border border-stone-300 bg-white px-6 py-4 prose prose-stone max-w-none prose-a:text-emerald-700 prose-img:rounded-lg"
+    >
+    </div>
+    <p class={hint}>
+      Markdown: <code>**bold**</code>, <code>## Heading</code>, <code>[text](https://…)</code>,
+      <code>- list</code>. YouTube and Strava embeds can be pasted as their iframe code.
+    </p>
+  </div>
+
+  <label class="mt-6 block">
+    <span class={label}>Link</span>
+    <input
+      id="tip-link"
+      type="url"
+      maxlength={TIP_URL_MAX_LENGTH}
+      value={tip?.link ?? ''}
+      placeholder="https://organicmaps.app"
+      class={field}
+    />
+    <p class={hint}>Optional — becomes the “Visit site” button.</p>
+  </label>
+
+  <div class="mt-6">
+    <label for="tip-image" class={label}>Image</label>
+    <div class="mt-2 flex items-start gap-3">
+      <img
+        id="tip-image-preview"
+        src={tip?.featuredImage ?? undefined}
+        hidden={!tip?.featuredImage}
+        alt=""
+        class="h-16 w-24 shrink-0 rounded-md object-cover bg-stone-100"
+      />
+      <div class="flex-1">
+        <input
+          id="tip-image"
+          type="text"
+          inputmode="url"
+          maxlength={TIP_URL_MAX_LENGTH}
+          value={tip?.featuredImage ?? ''}
+          placeholder="https://media.macandwen.com/…"
+          class={`${field} mt-0`}
+        />
+        <div class="mt-2 flex items-center gap-2">
+          <button type="button" id="upload-image" class={smallButton}>Upload</button>
+          <input id="upload-image-file" type="file" accept="image/*" hidden />
+          <span id="upload-image-status" class="text-xs text-stone-500"></span>
+        </div>
+      </div>
+    </div>
+    <p class={hint}>Optional — the banner on the tip and the thumbnail on the list.</p>
+  </div>
+
+  <fieldset class="mt-6 rounded-lg border border-stone-200 p-4">
+    <legend class={`px-2 ${label}`}>Tags</legend>
+    <TagInput id="tip-tags" tags={tip?.tags} suggestions={suggestions} />
+    <p class={hint}>
+      Press Enter or type a comma after each. Tags are shared with places, so
+      reuse one from the suggestions where it fits.
+    </p>
+  </fieldset>
+
+  <div class="mt-6 grid gap-6 sm:grid-cols-2">
+    <label class="block">
+      <span class={label}>Last reviewed</span>
+      <input id="tip-reviewed" type="date" required value={tip?.reviewedOn ?? today} class={field} />
+      <p class={hint}>When we last checked we still stand behind it. Move it on when you re-check, not for a typo.</p>
+    </label>
+
+    <label class="mt-8 flex items-start gap-2 text-sm text-stone-700">
+      <input
+        id="tip-published"
+        type="checkbox"
+        checked={tip?.status === 'published'}
+        class="mt-0.5 rounded border-stone-300 text-emerald-600 focus:ring-emerald-500"
+      />
+      <span>Published — show it to everybody. Left unticked, it is a draft only admins can see.</span>
+    </label>
+  </div>
+
+  <div class="mt-8 flex items-center gap-3">
+    <button
+      type="submit"
+      id="save-tip"
+      class="rounded-lg bg-emerald-600 px-5 py-2 font-medium text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+    >
+      {isEdit ? 'Save' : 'Add it'}
+    </button>
+
+    <a
+      href={isEdit ? `/tips/${tip!.slug}` : '/tips'}
+      class="rounded-lg border border-stone-300 bg-white px-5 py-2 text-stone-700 transition-colors hover:bg-stone-100"
+    >
+      Cancel
+    </a>
+
+    {isEdit && (
+      <button
+        type="button"
+        id="delete-tip"
+        class="ml-auto rounded-lg border border-red-200 px-4 py-2 text-sm text-red-600 transition-colors hover:bg-red-50 disabled:opacity-50"
+      >
+        Delete
+      </button>
+    )}
+  </div>
+</form>
+
+<script>
+  import { putPhoto, resizeForUpload } from '../lib/photo-upload';
+
+  const form = document.getElementById('tip-form') as HTMLFormElement | null;
+
+  if (form) {
+    const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+    const tipId = form.dataset.tipId;
+    const tipSlug = form.dataset.tipSlug;
+    const errorBox = el<HTMLParagraphElement>('form-error');
+    const save = el<HTMLButtonElement>('save-tip');
+    const remove = document.getElementById('delete-tip') as HTMLButtonElement | null;
+    const body = el<HTMLTextAreaElement>('tip-body');
+    const preview = el<HTMLDivElement>('tip-preview');
+    const writeTab = el<HTMLButtonElement>('tab-write');
+    const previewTab = el<HTMLButtonElement>('tab-preview');
+    const image = el<HTMLInputElement>('tip-image');
+    const imagePreview = el<HTMLImageElement>('tip-image-preview');
+
+    const showError = (message: string) => {
+      errorBox.textContent = message;
+      errorBox.hidden = false;
+      errorBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+    const clearError = () => {
+      errorBox.hidden = true;
+    };
+
+    async function upload(file: File): Promise<string | null> {
+      try {
+        const { blob } = await resizeForUpload(file, () => {});
+        const result = await putPhoto(blob);
+        if (!result.ok) {
+          showError(result.error);
+          return null;
+        }
+        return result.url;
+      } catch {
+        showError('That photo could not be read. Try a JPEG or PNG.');
+        return null;
+      }
+    }
+
+    /* ------------------------------------------------------ write / preview */
+
+    // Rendered by the server, so the preview is the published page exactly.
+    async function showPreview() {
+      writeTab.setAttribute('aria-selected', 'false');
+      previewTab.setAttribute('aria-selected', 'true');
+      body.hidden = true;
+      preview.hidden = false;
+      preview.innerHTML = '<p class="text-stone-400">Rendering…</p>';
+
+      try {
+        const response = await fetch('/api/markdown-preview', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ markdown: body.value }),
+        });
+        const payload = (await response.json()) as { html?: string; error?: string };
+        preview.innerHTML = payload.html?.trim()
+          ? payload.html
+          : `<p class="text-stone-400">${payload.error ?? 'Nothing to preview yet.'}</p>`;
+      } catch {
+        preview.innerHTML = '<p class="text-red-600">Could not reach the server.</p>';
+      }
+    }
+
+    function showWrite() {
+      writeTab.setAttribute('aria-selected', 'true');
+      previewTab.setAttribute('aria-selected', 'false');
+      preview.hidden = true;
+      body.hidden = false;
+      body.focus();
+    }
+
+    writeTab.addEventListener('click', showWrite);
+    previewTab.addEventListener('click', showPreview);
+
+    /* -------------------------------------------------------------- photos */
+
+    const insertButton = el<HTMLButtonElement>('insert-photo');
+    const insertFile = el<HTMLInputElement>('insert-photo-file');
+    insertButton.addEventListener('click', () => insertFile.click());
+    insertFile.addEventListener('change', async () => {
+      const file = insertFile.files?.[0];
+      insertFile.value = '';
+      if (!file) return;
+
+      clearError();
+      insertButton.disabled = true;
+      insertButton.textContent = 'Uploading…';
+      const url = await upload(file);
+      insertButton.disabled = false;
+      insertButton.textContent = 'Insert photo';
+      if (!url) return;
+
+      if (body.hidden) showWrite();
+      const markdown = `![](${url})`;
+      const { selectionStart: start, selectionEnd: end, value } = body;
+      const before = value.slice(0, start);
+      const padBefore = before && !before.endsWith('\n\n') ? (before.endsWith('\n') ? '\n' : '\n\n') : '';
+      body.setRangeText(`${padBefore}${markdown}\n\n`, start, end, 'end');
+      body.focus();
+    });
+
+    const uploadButton = el<HTMLButtonElement>('upload-image');
+    const uploadFile = el<HTMLInputElement>('upload-image-file');
+    const uploadStatus = el<HTMLSpanElement>('upload-image-status');
+    const syncImagePreview = () => {
+      const value = image.value.trim();
+      imagePreview.hidden = !value;
+      if (value) imagePreview.src = value;
+    };
+    image.addEventListener('change', syncImagePreview);
+    uploadButton.addEventListener('click', () => uploadFile.click());
+    uploadFile.addEventListener('change', async () => {
+      const file = uploadFile.files?.[0];
+      uploadFile.value = '';
+      if (!file) return;
+
+      clearError();
+      uploadButton.disabled = true;
+      uploadStatus.textContent = 'Uploading…';
+      const url = await upload(file);
+      uploadButton.disabled = false;
+      uploadStatus.textContent = '';
+      if (!url) return;
+
+      image.value = url;
+      syncImagePreview();
+    });
+
+    /* ---------------------------------------------------------------- save */
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      clearError();
+      save.disabled = true;
+
+      const payload = {
+        title: el<HTMLInputElement>('tip-title').value,
+        summary: el<HTMLTextAreaElement>('tip-summary').value,
+        body: body.value,
+        link: el<HTMLInputElement>('tip-link').value,
+        featuredImage: image.value,
+        reviewedOn: el<HTMLInputElement>('tip-reviewed').value,
+        status: el<HTMLInputElement>('tip-published').checked ? 'published' : 'draft',
+        // Including whatever is still in the box, so a tag typed but not
+        // committed with Enter is not silently lost.
+        tags: [
+          ...[...form.querySelectorAll<HTMLElement>('[data-tag-list] [data-tag]')].map(
+            (chip) => chip.dataset.tag!,
+          ),
+          ...el<HTMLInputElement>('tip-tags').value.split(','),
+        ],
+      };
+
+      try {
+        const response = await fetch(form.action, {
+          method: tipId ? 'PATCH' : 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const result = (await response.json().catch(() => null)) as
+          | { slug?: string; error?: string }
+          | null;
+
+        if (!response.ok) {
+          save.disabled = false;
+          showError(result?.error ?? 'Something went wrong. Please try again.');
+          return;
+        }
+
+        window.location.href = `/tips/${tipSlug ?? result?.slug ?? ''}`;
+      } catch {
+        save.disabled = false;
+        showError('Could not reach the server. Please try again.');
+      }
+    });
+
+    remove?.addEventListener('click', async () => {
+      if (!tipId) return;
+      if (!window.confirm('Delete this tip? It cannot be undone.')) return;
+
+      clearError();
+      remove.disabled = true;
+
+      try {
+        const response = await fetch(`/api/tips/${tipId}`, { method: 'DELETE' });
+        if (!response.ok) {
+          remove.disabled = false;
+          const result = (await response.json().catch(() => null)) as { error?: string } | null;
+          showError(result?.error ?? 'Could not delete this tip.');
+          return;
+        }
+        window.location.href = '/tips';
+      } catch {
+        remove.disabled = false;
+        showError('Could not reach the server. Please try again.');
+      }
+    });
+  }
+</script>

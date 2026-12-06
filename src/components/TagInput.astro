@@ -1,17 +1,20 @@
 ---
 import { listTags } from '../lib/db/places';
-import type { PlaceTag } from '../lib/db/places';
-import { MAX_TAGS, TAG_MAX_LENGTH } from '../lib/tags';
+import { MAX_TAGS, TAG_MAX_LENGTH, type Tag } from '../lib/tags';
 
 interface Props {
-  tags?: PlaceTag[];
+  tags?: Tag[];
+  /** Defaults to the tags on places the visitor can see. */
+  suggestions?: Tag[];
+  id?: string;
 }
 
-const { tags = [] } = Astro.props;
+const { tags = [], id = 'place-tags' } = Astro.props;
 
 // Suggestions come from what the visitor can already see, so a tag used only
 // on somebody else's private entries is never offered.
-const suggestions = await listTags(Astro.locals.user);
+const suggestions = Astro.props.suggestions ?? (await listTags(Astro.locals.user));
+const listId = `${id}-suggestions`;
 
 const chip =
   'inline-flex items-center gap-1 rounded-full border border-stone-300 bg-stone-50 py-0.5 pl-2.5 pr-1 text-sm text-stone-700';
@@ -44,19 +47,19 @@ const removeButton =
 
   <div class="relative">
     <input
-      id="place-tags"
+      id={id}
       type="text"
       role="combobox"
       aria-autocomplete="list"
       aria-expanded="false"
-      aria-controls="place-tag-suggestions"
+      aria-controls={listId}
       maxlength={TAG_MAX_LENGTH}
       autocomplete="off"
       placeholder="Natural park, dog friendly…"
       class="mt-2 w-full rounded-lg border border-stone-300 bg-white px-4 py-2 text-stone-900 outline-none transition-colors focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
     />
     <ul
-      id="place-tag-suggestions"
+      id={listId}
       role="listbox"
       class="absolute z-20 mt-1 max-h-60 w-full overflow-auto rounded-md border border-stone-200 bg-white py-1 shadow-lg"
       hidden

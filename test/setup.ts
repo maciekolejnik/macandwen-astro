@@ -9,6 +9,8 @@ beforeAll(async () => {
 beforeEach(async () => {
   // Order matters: sessions and accounts reference users.
   await env.DB.batch([
+    // Tips outlive their author (`set null`), so they are cleared by hand.
+    env.DB.prepare('DELETE FROM tip'),
     env.DB.prepare('DELETE FROM session'),
     env.DB.prepare('DELETE FROM account'),
     env.DB.prepare('DELETE FROM verification'),

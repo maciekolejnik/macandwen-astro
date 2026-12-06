@@ -1,0 +1,19 @@
+---
+import Container from './Container.astro';
+import Layout from '../layouts/Layout.astro';
+
+interface Props {
+  backHref: string;
+  backLabel: string;
+}
+
+const { backHref, backLabel } = Astro.props;
+---
+
+<Layout title="Not found">
+  <Container width="detail" class="py-20 text-center">
+    <h1 class="text-3xl font-bold text-stone-900">Not found</h1>
+    <p class="mt-3 text-stone-600">It may have been deleted, or it may not have been published yet.</p>
+    <a href={backHref} class="mt-6 inline-block text-emerald-700 hover:underline">{backLabel}</a>
+  </Container>
+</Layout>

@@ -1,13 +1,15 @@
 ---
-import type { PlaceTag } from '../lib/db/places';
+import type { Tag } from '../lib/tags';
 
 interface Props {
-  tags: PlaceTag[];
+  tags: Tag[];
   size?: 'sm' | 'md';
   class?: string;
+  /** Where a chip goes; the slug is appended. */
+  hrefBase?: string;
 }
 
-const { tags, size = 'md', class: className } = Astro.props;
+const { tags, size = 'md', class: className, hrefBase = '/places/tags/' } = Astro.props;
 ---
 
 {tags.length > 0 && (
@@ -16,7 +18,7 @@ const { tags, size = 'md', class: className } = Astro.props;
       <li>
         <!-- `relative z-10` lifts the chip above a card's stretched link. -->
         <a
-          href={`/places/tags/${tag.slug}`}
+          href={`${hrefBase}${tag.slug}`}
           class:list={[
             'relative z-10 inline-block rounded-full border border-stone-300 bg-stone-50 text-stone-600 transition-colors hover:border-emerald-400 hover:text-emerald-700',
             size === 'sm' ? 'px-2 py-0.5 text-xs' : 'px-2.5 py-1 text-xs',

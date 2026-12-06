@@ -1,0 +1,35 @@
+---
+import Container from '../../../components/Container.astro';
+import Layout from '../../../layouts/Layout.astro';
+import NotFound from '../../../components/NotFound.astro';
+import TipForm from '../../../components/TipForm.astro';
+import { isAdmin } from '../../../lib/db/places';
+import { getTipBySlug } from '../../../lib/db/tips';
+
+// Reads the session, so it cannot be prerendered.
+export const prerender = false;
+
+const user = Astro.locals.user;
+
+if (!user) {
+  return Astro.redirect(`/login?redirectTo=/tips/${Astro.params.slug}/edit`);
+}
+
+// Any admin edits any tip. Anybody else is answered as if it were missing.
+const tip = isAdmin(user) ? await getTipBySlug(Astro.params.slug!, user) : null;
+if (!tip) Astro.response.status = 404;
+---
+
+{tip ? (
+<Layout title={`Edit ${tip.title}`}>
+  <Container width="detail" class="py-12">
+    <a href={`/tips/${tip.slug}`} class="text-sm text-stone-500 transition-colors hover:text-emerald-700">
+      &larr; Back to {tip.title}
+    </a>
+    <h1 class="mt-4 text-3xl font-bold text-stone-900">Edit tip</h1>
+    <TipForm tip={tip} />
+  </Container>
+</Layout>
+) : (
+<NotFound backHref="/tips" backLabel="← All tips" />
+)}

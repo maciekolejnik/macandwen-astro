@@ -5,129 +5,127 @@ in the bag, products worth the money, the way our setup is put together. Less
 "here is what we did on Saturday" than the blog, less structured than places — a
 small pile of opinions with enough shape to be browsable.
 
-This document is the design and the plan. It is written before the code, so
-everything below is a decision with its reasoning attached rather than a
-description of what exists.
-
-Status: **Built, and empty.** The collection, both routes and the nav menu have
-landed; the section has no content in it yet. Three sample tips were written
-while building to check the schema against genuinely different content, and have
-since been removed — they were scaffolding, not things we had actually decided
-to recommend. Everything under [Future
-deliverables](#future-deliverables) remains outstanding.
+Status: **Built, in D1.** Tips started as a Markdown content collection and moved
+into the database before the first real one was written, so that writing a tip
+needs a browser rather than a PR. The blog is to follow the same path. Everything
+under [Future deliverables](#future-deliverables) remains outstanding.
 
 **The guiding constraint is that we do not yet know what a tip looks like.** We
 have an idea of the first few and no idea of the tenth. So the design below is
 deliberately thin: the smallest thing that can hold real content, chosen so that
-every likely next step is an addition rather than a rewrite. Where a richer
-option was tempting, the reason it was deferred is recorded rather than
-discarded.
+every likely next step is an addition rather than a rewrite.
 
-## The shape of the problem
+## Why a table, not files
 
-A tip is not a uniform record. "Komoot for route planning" wants a link and a
-price. "Our camper kitchen setup" wants photos and three paragraphs. "Merino
-base layers" wants a brand and a size note. Any schema wide enough to hold all
-three is mostly null columns; any schema narrow enough to be honest excludes the
-next tip we want to write.
+The first version was a `tips` content collection — one Markdown file per tip,
+prerendered, no database. That was right for a section written by us and read by
+everyone, and it stopped being right for two reasons:
 
-That is the argument for **content files, not a database table.** It is worth
-stating explicitly, because packing lists and places both went the other way:
+- **Publishing needed a PR.** Writing a tip should be something either of us can
+  do from a phone, not a commit, a review and a deploy.
+- **Tags are a shared vocabulary.** Places keep theirs in D1, keyed by slug, so
+  that "Dog friendly" on a place and on a tip are the same tag. Frontmatter tags
+  could only match by convention.
 
-| | Blog / **Tips** | Packing lists, places |
-| --- | --- | --- |
-| Who writes it | Us, in an editor, in Markdown | Users, in a form, in the browser |
-| Shape | Freeform prose | Fixed fields, queried and filtered |
-| Needs a session | No — fully prerendered | Yes — owner, visibility, edits |
-| Cost of a new field | Add to the Zod schema | Migration, API, form, tests |
+The body stays **Markdown**, stored as text and rendered on request. It is never
+converted to HTML in the database, so a tip exports as the same file it would
+have been.
 
-Tips are authored by us and read by everyone. Nothing about them needs a row.
-So: **a `tips` content collection alongside `blog`, one Markdown file per tip,
-prerendered.** No `DB` binding, no auth, no API routes, no migrations.
-
-The escape hatch, if tips ever become user-submitted or need ratings from
-signed-in visitors, is the one the blog would use: keep the Markdown as the
-content and add a table only for the interactive part. Nothing here forecloses
-that.
+Tips and blog posts get **separate tables** rather than one `post` table with a
+`kind` column. They share most of their shape today, but they are expected to
+diverge — a tip has a link and a review date, a post has an activity date and
+will likely link to a trip — and separate tables let each change without the
+other. What they genuinely share is code, not rows: the Markdown renderer
+(`src/lib/markdown.ts`), tag normalisation (`src/lib/tags.ts`) and the tag input.
 
 ## The model
 
-### One collection, a deliberately small schema
-
 ```ts
-const tips = defineCollection({
-  loader: glob({ pattern: '**/*.md', base: './src/content/tips' }),
-  schema: z.object({
-    title: z.string(),
-    summary: z.string(),
-    tags: z.array(z.string()).default([]),
-    link: z.url().optional(),
-    featured_image: z.url().optional(),
-    small_image: z.url().optional(),
-    updated: z.string(),
-  }),
-});
+tip     (id, slug, title, summary, body, link, featured_image,
+         status, reviewed_on, author_id, created_at, updated_at)
+tip_tag (tip_id → tip, tag_slug → tag)
 ```
 
-Four decisions are packed into that.
+Decisions packed into that:
 
 **Tags, not categories.** A category enum forces a taxonomy to be invented
 before the content exists, and the first tip that is both "app" and "travel"
-breaks it. Tags cost nothing, several can apply at once, and the ones that
-actually recur will tell us what the categories should have been. If a fixed
-taxonomy earns its place later, deriving it from tags we already use is easy;
-un-inventing an enum after writing twenty files is not.
+breaks it. Tags cost nothing and the ones that recur will tell us what the
+categories should have been. `tip_tag` points at the same `tag` table as
+`entry_tag`, and an existing tag's label wins, so typing "dog-FRIENDLY" lands on
+the "Dog friendly" a place introduced.
 
-The price of free-form tags is typos — `camper` and `campervan` silently
-becoming two things. That is a real cost and the reason to eventually promote
-tags to an enum. For now, with one author and a handful of files, a build-time
-warning is not worth the code.
+**`reviewed_on`, set by hand and required.** A recommendation is a live claim —
+what matters is when we last stood behind it, not when we first wrote it. It is
+deliberately *not* the row's modification time: fixing a typo is not a
+re-endorsement. The index sorts on it, and a stale date is a visible prompt to
+revisit.
 
-**No verdict field.** Everything in this section is a recommendation; a field
-that always reads "we like it" is noise. If we ever want to write about
-something we *don't* recommend, the prose can say so, and the tag `avoid` costs
-nothing.
+**Draft or published.** A draft is visible to admins only, in the list (with a
+badge) and on its page; to anybody else it does not exist, and its URL answers
+404. That doubles as the preview: an admin sees the page exactly as it will be.
 
-**`updated`, not `publishdate`, and it is required.** A recommendation is a live
-claim — what matters is when we last stood behind it, not when we first wrote
-it. Making it required means the index can always sort, and a stale date is a
-visible prompt to revisit the entry.
+**Any admin edits any tip.** These are the site's recommendations, not one
+person's entries, so unlike a place there is no ownership rule. `author_id` is
+recorded and set to null if the account goes; the tip stays.
 
-**Images are URLs**, matching the blog's convention exactly, and both are
-optional so a tip about an app can exist without hunting for a picture. The
-index must therefore look right with a mix of card types — see below.
+**The slug is derived from the title once and frozen**, like a place's, so a
+retitled tip keeps its links. `new` is reserved.
 
-**Nothing declares whether a tip is one product or a themed roundup.** The
-schema does not need to know: a roundup is a file with prose and no `link`, a
-single-product tip is a file with a `link`. Both render through the same
-template, which is what "keep it flexible" buys.
+**One image, optional.** It is the hero on the tip and the thumbnail on the list.
+The collection had a separate `small_image`; nothing needed it.
 
-**One voice.** No author field. The site speaks as "we".
+**No verdict field, no type field.** A roundup is a tip with prose and no link; a
+single product is a tip with a link. Both render through the same template.
+
+### Rendering
+
+`renderMarkdown` uses the same remark/rehype family as Astro's own content
+pipeline (GFM included), so text reads the same whichever side of the move it
+is on. Raw HTML is allowed through, then sanitised with GitHub's rules plus
+`<iframe>` from an allowlist of hosts (`EMBED_HOSTS`: YouTube and Strava) — only
+admins write, but a stolen admin session should not become a stored script on
+every visitor's page. Embeds are lazy-loaded.
+
+The editor's preview posts to `/api/markdown-preview`, which runs the same
+function, so the preview cannot disagree with the published page.
 
 ### Routes
 
-- `/tips` — the index: all tips, newest `updated` first, as cards.
-- `/tips/[slug]` — one tip: the prose, plus its link and tags.
+- `/tips` — published tips, most recently reviewed first; admins also see drafts
+  and a "Write a tip" button. `?tag=<slug>` filters.
+- `/tips/[slug]` — one tip: the rendered body, its link, tags and an Edit link
+  for admins.
+- `/tips/new`, `/tips/[slug]/edit` — admin only; anybody else gets a 404, as for
+  `/places/types`.
+- `POST /api/tips`, `PATCH`/`DELETE /api/tips/[id]`, `POST /api/markdown-preview`
+  — admin only, each re-checking the role in `src/lib/db/tips.ts` so a route
+  that forgets is still refused.
 
-Both prerendered — no `export const prerender = false` anywhere in this feature.
+All are server-rendered: they read D1 and the session. Edge caching of published
+pages is a possible later step; with a handful of tips it is not worth the
+invalidation logic yet.
 
-Deliberately absent: tag pages, search, per-category routes, cross-links to
-places or blog posts. Tags render as plain labels in the first release, not
-links. Each of those is an addition later.
+### The editor
+
+Title, summary, a Markdown body with Write/Preview tabs, link, image, tags, the
+reviewed date and a Published checkbox. **Insert photo** uploads through the
+same `/api/uploads` route and on-device resize as places, then drops
+`![](url)` at the cursor; the image field has its own Upload button. An upload
+that ends up unused is not cleaned up — admins have no quota, and the bucket
+keeps the object — which is a known gap rather than a decision.
 
 ### The index with mixed cards
 
-Because `featured_image` is optional, some cards have a picture and some do not.
-A grid that leaves a grey box where the image would be looks broken. The plan is
-a **single-column list of compact rows** rather than the blog's image-led grid:
-title, summary, tags, date, with a small thumbnail on the left only when one
-exists. A row without a thumbnail is a shorter row, not a hole.
+Because the image is optional, some cards have a picture and some do not. The
+index is a **single-column list of compact rows** rather than the blog's
+image-led grid: title, summary, tags, date, with a small thumbnail on the left
+only when one exists. A row without a thumbnail is a shorter row, not a hole.
+The title link is stretched over the card so the tag chips can be links too.
 
-The same problem reaches the detail page, where the blog's full-bleed hero has
-nothing to show for an image-free tip. So the hero is conditional: with an image
-the page opens on the blog's hero over a transparent header, and without one it
-opens on a plain heading and a back link. Two layouts is less code than one
-layout with a convincing placeholder.
+The detail page's hero is conditional for the same reason: with an image the
+page opens on the blog's hero over a transparent header, and without one it
+opens on a plain heading. Either way the back link sits above the title.
 
 ## Navigation
 
@@ -168,43 +166,20 @@ with under ten entries. `/tips` is one click away and can show everything
 properly. Revisit if the section grows past the point where a flat index stops
 being browsable.
 
-## Plan
-
-All five steps have landed.
-
-1. The `tips` collection in `src/content.config.ts`.
-2. The nav change: hamburger below `sm`, section labels declared once. The
-   section links and social icons now live in one array in `Layout.astro` and
-   are rendered twice — inline above `sm`, in the panel below it — so a sixth
-   section is one edit.
-3. `/tips` index and a `TipCard` component.
-4. `/tips/[slug]` detail page.
-5. Three sample tips, written to be genuinely different from each other — one
-   app (`link`, no image), one product (no `link`, no image), one setup
-   write-up (image, no `link`) — because that is what tests whether the thin
-   schema holds. It did: nothing wanted a field that is not there. They have
-   since been deleted, having served their purpose; the first real tip is still
-   to be written.
-
-Until then `src/content/tips/` holds only a `.gitkeep`, because the glob loader
-warns when its base directory is missing. Astro also warns that the collection
-is empty, and `/tips` renders its empty state. Both go away with the first tip;
-neither fails the build.
-
 ## Testing
 
-The existing suite covers the auth layer only and runs in workerd against D1.
-Tips touch neither, so the meaningful check is `npm run build`: bad frontmatter
-is a build failure, which is most of the safety net a content collection needs.
-`npx astro check` covers the types. The nav change is the part with real
-regression risk — it touches every page — so it wants a manual pass at both
-breakpoints, over a hero image and over a plain header.
+`test/tips.test.ts` covers who sees drafts, ordering and the tag filter, admin-only
+writes, the frozen and de-duplicated slug, tags shared with places, validation
+(including `javascript:` links), the API's 401/403/201, and the sanitiser keeping
+allowed embeds while dropping scripts, handlers and unknown iframes.
 
 ## Future deliverables
 
-Recorded so the choices above read as deferrals rather than omissions.
-
-- **Tags become links**, then tag pages at `/tips/tag/[tag]`.
+- **The blog moves to D1** the same way, in its own `blog_post` table, with an
+  import of the existing Markdown files.
+- **One tag page** at `/tags/[slug]` across places, tips and posts.
+- **Export**: an admin route that downloads every tip and post as Markdown with
+  frontmatter.
 - **A fixed category enum**, derived from whichever tags actually recur.
 - **Cross-links**: a tip pointing at a place, a blog post pointing at a tip.
 - **Featured tips on the homepage**, once there are enough to choose between.
